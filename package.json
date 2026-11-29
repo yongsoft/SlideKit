@@ -2,7 +2,7 @@
   "name": "SlideKit",
   "version": "0.1.0",
   "private": true,
-  "description": "SlideKit — an AI presentation toolkit that runs inside PowerPoint: chat to deck, 24 templates, 218 offline icons.",
+  "description": "SlideKit — an AI presentation toolkit inside PowerPoint: chat to deck, 43 templates (incl. 20 brand identities), 218 icons, quality checks.",
   "keywords": [
     "powerpoint",
     "office-addin",
@@ -26,7 +26,8 @@
     "setup": "npm run manifest-icons && npm run icons && npm run sideload",
     "logs": "tail -f logs/backend-*.jsonl",
     "shots": "node scripts/capture-shots.mjs",
-    "hero": "node scripts/compose-hero.mjs"
+    "hero": "node scripts/compose-hero.mjs",
+    "brands": "node scripts/extract-brand-templates.mjs"
   },
   "dependencies": {
     "office-addin-dev-certs": "^1.13.5"

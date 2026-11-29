@@ -357,6 +357,11 @@ A quarterly update for the leadership team
 const chat = {
   history: [],
   spec: null,
+  /** Communication contract from the planning stage, if one was run. */
+  contract: null,
+  /** Three structural directions returned alongside the roster. */
+  directions: [],
+  pickedDirection: 0,
   /** Which pages the user wants; index-aligned with chat.spec.pages. */
   picked: [],
   health: null,
@@ -546,10 +551,195 @@ async function sendChat() {
   }
 }
 
+/* ---------------- planning ---------------- */
+
+function renderPlan() {
+  const box = $('#plan-box');
+  if (!chat.contract) {
+    box.hidden = true;
+    return;
+  }
+  box.hidden = false;
+
+  const c = chat.contract;
+  $('#plan-stage').textContent = chat.directions.length ? 'direction chosen' : 'contract';
+
+  $('#plan-contract').innerHTML = [
+    `<b>Audience</b> ${escapeHtml(c.audience || '—')}`,
+    `<b>Objective</b> ${escapeHtml(c.objective || '—')}`,
+    `<b>Message</b> ${escapeHtml(c.core_message || '—')}`,
+    `<b>Length</b> ${escapeHtml(String(c.suggested_pages ?? '—'))} pages · ${escapeHtml(c.design_mode || '')}`,
+  ].join('<br>');
+
+  const list = $('#plan-directions');
+  list.innerHTML = '';
+  chat.directions.forEach((d, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'dir-item' + (i === chat.pickedDirection ? ' is-active' : '');
+    btn.innerHTML =
+      `<div class="dir-name">${escapeHtml(d.name)}${
+        i === chat.pickedDirection ? '<span class="dir-badge">chosen</span>' : ''
+      }</div><div class="dir-premise">${escapeHtml(d.premise)}</div>`;
+    btn.addEventListener('click', () => {
+      chat.pickedDirection = i;
+      renderPlan();
+    });
+    list.appendChild(btn);
+  });
+
+  $('#plan-hint').textContent = chat.directions.length
+    ? 'Pick the argument you want, then press Send to generate pages for it.'
+    : '';
+}
+
+/**
+ * Runs ppt-master's two-stage planning as two model calls: contract first, then
+ * directions plus a roster. Kept separate from sendChat because the whole point
+ * of the original methodology is that the brief is agreed before a roster exists.
+ */
+async function runPlan() {
+  const input = $('#chat-text');
+  const brief = input.value.trim() || [...chat.history].reverse().find((m) => m.role === 'user')?.content;
+  if (!brief || chat.busy) {
+    setStatus('Write a brief first, or send a message', 'error');
+    return;
+  }
+
+  chat.busy = true;
+  setBusy(true);
+  const pending = addBubble('Planning…', 'pending');
+
+  try {
+    // Stage 1: the communication contract.
+    const r1 = await fetch('/api/plan', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ brief, stage: 'stage1' }),
+    });
+    const s1 = await r1.json();
+    if (!r1.ok) throw new Error(s1.error || `HTTP ${r1.status}`);
+    chat.contract = s1;
+
+    // Stage 2: three directions plus the roster.
+    const r2 = await fetch('/api/plan', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ brief, stage: 'stage2', contract: s1 }),
+    });
+    const s2 = await r2.json();
+    if (!r2.ok) throw new Error(s2.error || `HTTP ${r2.status}`);
+
+    chat.directions = s2.directions || [];
+    chat.pickedDirection = s2.recommended ?? 0;
+
+    // Keep the roster; it is what Send will turn into slides.
+    chat.spec = { title: chat.contract.core_message?.slice(0, 60) || 'Planned deck', pages: s2.roster };
+    chat.picked = s2.roster.map(() => true);
+
+    pending.remove();
+    addBubble(
+      `Plan ready for "${chat.contract.audience}" — ${chat.directions.length} directions, ${s2.roster.length} pages.\nPick a direction, then Send to generate.`,
+      'ai',
+    );
+    renderPlan();
+    renderChatSpec();
+    setStatus('Plan ready', 'ok');
+  } catch (err) {
+    pending.remove();
+    addBubble(explainError(err), 'err');
+    setStatus('Planning failed', 'error');
+  } finally {
+    chat.busy = false;
+    setBusy(false);
+  }
+}
+
+/* ---------------- quality ----------------
+ *
+ * Wraps ppt-master's SVG quality checker. Reported honestly: the checker is
+ * strict about ppt-master's own authoring conventions, so convention-only
+ * advisories are filtered server-side and what remains is a real finding.
+ */
+async function runQuality() {
+  const pages = pickedPages();
+  if (!pages.length) {
+    setStatus('Select at least one page first', 'error');
+    return;
+  }
+
+  chat.busy = true;
+  setBusy(true);
+  const pending = addBubble('Checking quality…', 'pending');
+
+  try {
+    const res = await fetch('/api/quality', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: chat.spec.title,
+        pages,
+        templateId: state.templateId,
+        size: PREVIEW_SIZE,
+        stage: 'final',
+      }),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+
+    pending.remove();
+    renderQualityBubble(json);
+    setStatus(json.ok ? 'Quality check passed' : 'Quality check found issues', json.ok ? 'ok' : 'error');
+  } catch (err) {
+    pending.remove();
+    addBubble(explainError(err), 'err');
+    setStatus('Quality check failed', 'error');
+  } finally {
+    chat.busy = false;
+    setBusy(false);
+  }
+}
+
+function renderQualityBubble(report) {
+  const el = document.createElement('div');
+  el.className = 'bubble bubble-ai';
+
+  const c = report.counts || {};
+  const head = document.createElement('div');
+  head.className = 'qc-summary';
+  head.innerHTML =
+    `<span class="qc-pill ${report.ok ? 'qc-ok' : 'qc-bad'}">${report.ok ? 'PASS' : 'ISSUES'}</span>` +
+    `<span>${c.blocking || 0} blocking · ${c.warnings || 0} warnings${
+      c.noiseDropped ? ` · ${c.noiseDropped} convention notes hidden` : ''
+    }</span>`;
+  el.appendChild(head);
+
+  const items = [...(report.blocking || []), ...(report.warnings || [])].slice(0, 8);
+  for (const item of items) {
+    const row = document.createElement('div');
+    row.className = 'qc-item';
+    row.innerHTML =
+      (item.page ? `<span class="qc-page">${escapeHtml(item.page)}</span>` : '') +
+      escapeHtml(item.message);
+    el.appendChild(row);
+  }
+
+  if (!items.length) {
+    const row = document.createElement('div');
+    row.className = 'qc-item';
+    row.textContent = 'No blocking issues found.';
+    el.appendChild(row);
+  }
+
+  $('#chat-log').appendChild(el);
+  $('#chat-log').scrollTop = $('#chat-log').scrollHeight;
+}
+
 function initChat() {
   loadHealth();
 
   $('#btn-chat-send').addEventListener('click', sendChat);
+  $('#btn-chat-plan').addEventListener('click', runPlan);
+  $('#btn-chat-quality').addEventListener('click', runQuality);
 
   $('#chat-text').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {

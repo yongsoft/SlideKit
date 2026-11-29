@@ -7,13 +7,13 @@
  * SVG into native DrawingML shapes. This module is the adapter that makes it
  * callable from a service.
  */
-import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, rm, writeFile, readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
 import { config } from './config.mjs';
+import { runPython } from './pyRunner.mjs';
 import { log, debug, info, warn, error } from './log.mjs';
 import { parseCompilerStdout, summariseReport, describeCompile } from './compilerReport.mjs';
 
@@ -34,71 +34,11 @@ export function pptMasterStatus() {
 }
 
 /**
- * Some restricted Python runtimes inject a path hook that intercepts file
- * operations. ppt-master's package assembly calls mkdir(exist_ok=True), which
- * such hooks can reject. Dropping the injected path lets Python behave
- * normally; a user-supplied PYTHONPATH is left untouched.
+ * The compiler runs through the shared runner so spawn, timeout and traceback
+ * shaping behave identically for every ppt-master script we call.
  */
-function childEnv() {
-  const env = { ...process.env };
-  if (env.PYTHONPATH && env.PYTHONPATH.includes('sandbox-center-runtime-kit')) {
-    delete env.PYTHONPATH;
-  }
-  env.PYTHONIOENCODING = 'utf-8';
-  return env;
-}
-
-function runPython(args, timeoutMs) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(config.pythonPath, args, { env: childEnv() });
-
-    let stdout = '';
-    let stderr = '';
-    let settled = false;
-
-    const timer = setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      child.kill('SIGKILL');
-      reject(new Error(`Compile timed out after ${Math.round(timeoutMs / 1000)}s. Raise COMPILE_TIMEOUT_MS for large decks.`));
-    }, timeoutMs);
-
-    child.stdout.on('data', (d) => (stdout += d));
-    child.stderr.on('data', (d) => (stderr += d));
-
-    child.on('error', (err) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      reject(new Error(`Could not start Python (${config.pythonPath}): ${err.message}`));
-    });
-
-    child.on('close', (code) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      if (code === 0) {
-        resolve({ stdout, stderr });
-        return;
-      }
-      const err = new Error(extractError(stderr, stdout) || `Compiler exited with code ${code}`);
-      // Attach the raw streams so the caller can parse how far it got before failing.
-      err.stdout = stdout;
-      err.stderr = stderr;
-      err.exitCode = code;
-      reject(err);
-    });
-  });
-}
-
-/** Pulls the most actionable line out of ppt-master's stderr. */
-function extractError(stderr, stdout) {
-  const text = `${stderr}\n${stdout}`;
-  const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
-  const explicit = lines.filter((l) => /^(Error|SvgNativeConversionError|Traceback)/.test(l));
-  if (explicit.length) return explicit[explicit.length - 1];
-  const last = lines.filter((l) => !l.startsWith('File "') && !l.startsWith('~') && !l.startsWith('^'));
-  return last[last.length - 1] || '';
+async function runCompiler(args, timeoutMs) {
+  return runPython(args, { timeoutMs });
 }
 
 /**
@@ -178,7 +118,7 @@ export async function compileSvgsToPptx(svgs, opts = {}) {
 
     let run;
     try {
-      run = await runPython(args, config.compileTimeoutMs);
+      run = await runCompiler(args, config.compileTimeoutMs);
     } catch (err) {
       // Even a failed run has parsed decisions (it may have converted earlier
       // slides before hitting the bad one) — log them so the failure is traceable.

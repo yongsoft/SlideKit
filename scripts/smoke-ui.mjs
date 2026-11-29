@@ -116,6 +116,23 @@ try {
   check('切换模板改变预览', switched.before !== switched.after, `${switched.before} → ${switched.after}`);
   check('预览画布有实际像素', switched.opaque > 1000, `${switched.opaque} px`);
 
+  // --- planning + quality controls exist and are wired ---
+  const controls = await page.evaluate(() => ({
+    plan: Boolean(document.querySelector('#btn-chat-plan')),
+    quality: Boolean(document.querySelector('#btn-chat-quality')),
+    planBoxHidden: document.querySelector('#plan-box')?.hidden !== false,
+  }));
+  check('对话页有 Plan 按钮', controls.plan === true);
+  check('对话页有质量检查按钮', controls.quality === true);
+  check('未规划时隐藏方案面板', controls.planBoxHidden === true);
+
+  // --- capability status is served ---
+  const caps = await page.evaluate(async () => {
+    const res = await fetch('/api/capabilities');
+    return res.ok ? res.json() : null;
+  });
+  check('能力探测接口可用', Boolean(caps?.available), Object.entries(caps?.available || {}).filter(([, v]) => v).map(([k]) => k).join(','));
+
   // --- logs stay out of the add-in: they are a backend concern ---
   const logLeak = await page.evaluate(() => ({
     logView: document.querySelectorAll('#log-view, .log-row, #log-level').length,

@@ -23,9 +23,11 @@ where you already are: a task pane inside PowerPoint, editing the real deck.
 | Feature | What it does |
 |---|---|
 | **Chat to deck** | Describe what you want. The AI returns a page spec, and every page is drawn as a **thumbnail** so you review before anything touches your slides. Tick the sections you want, then insert. |
-| **24 templates** | Seven categories — Minimal, Business, Bold, Warm, Nature, Creative, Tech. Each has its own palette, type scale and one of three cover treatments. One click re-skins the open deck. |
+| **44 templates** | Eight categories: seven design styles plus **20 real brand identities** (McKinsey, BCG, Deloitte, PwC, Huawei, Tencent, Alibaba, NVIDIA, ...) extracted from ppt-master's brand library. One click re-skins the open deck. |
 | **218 offline icons** | Fully local vector set, searchable in English and Chinese. Insert an icon, or replace selected shapes with one, keeping position and size. |
 | **Outline to slides** | Paste a Markdown-ish outline; long lists split into `(cont.)` pages automatically, and headings with no body become numbered section dividers. |
+| **Plan before you build** | Press **Plan** and the deck is designed in two stages first: the communication contract (audience, objective, core message), then three *structurally different* argument directions with a page-by-page roster. Pick a direction, then generate. |
+| **Quality check** | Runs ppt-master's own SVG quality checker against the selected pages. Genuine findings only — convention notes from its authoring format are filtered out. |
 | **Traceable exports** | High-fidelity `.pptx` export through a real SVG→DrawingML compiler, with a log of exactly what the compiler decided per page. |
 
 ### Everything stays editable
@@ -213,6 +215,27 @@ curl -k https://localhost:3000/api/health
 
 ---
 
+## What SlideKit uses from ppt-master
+
+ppt-master ships 84 Python scripts and 3.2 MB of Markdown procedure. Not all of
+it is callable — the Strategist stages are instructions an agent follows, not
+programs. This is the honest split:
+
+| ppt-master capability | How SlideKit uses it |
+|---|---|
+| **Brand identity library** (20 presets) | Parsed at build time into `src/brandTemplates.js` by `npm run brands`. Gives 20 real corporate palettes with a single Markdown read — no Python at runtime. |
+| **SVG quality checker** | Wrapped as `POST /api/quality`. SlideKit generates a `spec_lock.md` for the active template first, which is what unlocks the checker's real geometry, text-extent and contrast checks instead of stopping at a configuration error. |
+| **SVG → DrawingML compiler** | Wrapped as `POST /api/compile`, the only capability used since the beginning. |
+| **Strategist planning** | Not callable (it is Markdown), so the *methodology* is reimplemented as two model calls in `planner.mjs`: contract first, then three directions plus a roster. |
+| **Text measurement** | `POST`-free helper in `pptCapabilities.mjs`; available for future preview/exporter agreement. |
+| **Animation scaffold** | Wrapped, but returns nothing useful: the scaffolder enumerates `<g id>` groups and SlideKit pages are flat shapes. Reported honestly rather than silently empty. |
+| **Confirmation UI** | Not wrapped. `confirm_ui/server.py` is a second HTTP server with its own web app; embedding it in a task pane buys little over the in-chat two-stage flow. |
+| **Image generation / search** | Scripts present, not wired: they need API keys and the page spec has no image pages yet. |
+
+Three capabilities are deliberately **not** taken from ppt-master, because
+SlideKit implements them itself: the template system, the confirmation flow, and
+the page layout (a display list rather than hand-authored SVG).
+
 ## Logging
 
 Logs are a **backend** concern, not part of the add-in UI. You watch them in the
@@ -318,11 +341,15 @@ SlideKit/
 │   ├── ai.mjs                   # prompt + validation of model output
 │   ├── pptmaster.mjs            # drives the compiler, records its decisions
 │   ├── compilerReport.mjs       # parses compiler stdout and postflight report
+│   ├── pptCapabilities.mjs      # quality check, animations, spec-lock builder
+│   ├── planner.mjs              # two-stage planning as LLM calls
+│   ├── pyRunner.mjs             # shared Python invocation
 │   ├── log.mjs                  # JSONL logging with request ids
 │   └── config.mjs               # env + .env, path auto-detection
 ├── src/
 │   ├── taskpane.html/.css/.js   # the UI (3 tabs)
-│   ├── templates.js             # 24 presets, 7 categories
+│   ├── templates.js             # 24 design presets, 8 categories
+│   ├── brandTemplates.js        # GENERATED: 20 brand identities
 │   ├── icons.json               # 218 icons + Chinese aliases
 │   ├── core/
 │   │   ├── paint.js             # display list + PowerPoint renderer
@@ -333,7 +360,7 @@ SlideKit/
 │   │   └── rasterize.js         # SVG → PNG for icons
 │   └── features/                # generate, applyTemplate, icons
 ├── scripts/                     # dev server, sideload, screenshots, tests
-└── test/                        # 148 unit tests
+└── test/                        # 177 unit tests
 ```
 
 ## Development

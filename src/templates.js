@@ -9,6 +9,8 @@
  * the background because shape creation order determines z-order.
  */
 
+import { BRAND_TEMPLATES } from './brandTemplates.js';
+
 /** Slide sizes in points. */
 export const SLIDE_SIZES = {
   wide: { width: 960, height: 540 },
@@ -25,6 +27,7 @@ export const CATEGORIES = [
   { id: 'nature', label: 'Nature' },
   { id: 'creative', label: 'Creative' },
   { id: 'tech', label: 'Tech' },
+  { id: 'brand', label: 'Brand' },
 ];
 
 /**
@@ -273,6 +276,10 @@ export const TEMPLATES = [
     palette: { bg: '#FBFCFD', surface: '#EDF1F5', title: '#1B2229', body: '#5B6672', accent: '#4F7FA8', onAccent: '#FFFFFF' },
   },
 ];
+
+// Brand presets extracted from ppt-master's identity library, appended after the
+// built-in palettes so existing template ids never shift.
+for (const b of BRAND_TEMPLATES) TEMPLATES.push(b);
 
 export function getTemplate(id) {
   return TEMPLATES.find((t) => t.id === id) || TEMPLATES[0];

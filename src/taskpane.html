@@ -48,12 +48,26 @@
           <button class="primary" id="btn-chat-insert">Insert 0 pages</button>
           <button class="tool wide" id="btn-chat-export">Export .pptx</button>
         </div>
+        <div class="row" style="margin-top:6px">
+          <button class="tool wide" id="btn-chat-quality">Check quality</button>
+        </div>
         <p class="hint" id="chat-export-hint"></p>
+      </div>
+
+      <div class="plan-box" id="plan-box" hidden>
+        <div class="plan-box-head">
+          <span>Plan</span>
+          <span class="hint inline" id="plan-stage"></span>
+        </div>
+        <div class="plan-contract" id="plan-contract"></div>
+        <div class="plan-directions" id="plan-directions"></div>
+        <p class="hint" id="plan-hint"></p>
       </div>
 
       <div class="chat-input">
         <textarea id="chat-text" rows="2"
           placeholder="Describe the deck, e.g. &quot;A 2026 annual review for the leadership team, focused on revenue and next year's plan&quot;"></textarea>
+        <button class="tool" id="btn-chat-plan" title="Build a plan before generating">Plan</button>
         <button class="primary" id="btn-chat-send">Send</button>
       </div>
       <p class="hint">Enter to send, Shift+Enter for a new line</p>

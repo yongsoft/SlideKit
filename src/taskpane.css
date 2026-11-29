@@ -425,6 +425,118 @@ textarea:focus {
 
 .fold-body textarea { margin-bottom: 6px; }
 
+/* ---------- planning panel ---------- */
+
+.plan-box {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-soft);
+  padding: 10px 11px;
+  margin-bottom: 12px;
+}
+
+.plan-box-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text);
+  margin-bottom: 8px;
+}
+
+.plan-contract {
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--text-2);
+  margin-bottom: 9px;
+}
+
+.plan-contract b {
+  font-weight: 500;
+  color: var(--text);
+}
+
+.plan-directions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dir-item {
+  text-align: left;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg);
+  cursor: pointer;
+  font-family: inherit;
+  transition: border-color .12s, background .12s;
+}
+
+.dir-item:hover { border-color: var(--accent); }
+
+.dir-item.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.dir-name {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text);
+  margin-bottom: 2px;
+}
+
+.dir-premise {
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+.dir-badge {
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: var(--accent);
+  margin-left: 5px;
+}
+
+/* ---------- quality report ---------- */
+
+.qc-summary {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 7px;
+  font-size: 11.5px;
+}
+
+.qc-pill {
+  padding: 2px 8px;
+  border-radius: 20px;
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.qc-ok { background: #EAF3DE; color: #27500A; }
+.qc-bad { background: #FCEBEB; color: #791F1F; }
+
+.qc-item {
+  font-size: 11px;
+  line-height: 1.5;
+  padding: 5px 0;
+  border-top: 1px solid var(--border);
+  color: var(--text-2);
+}
+
+.qc-item:first-of-type { border-top: none; }
+
+.qc-item .qc-page {
+  color: var(--text-3);
+  margin-right: 5px;
+}
+
 /* slide preview */
 .preview-frame {
   position: relative;

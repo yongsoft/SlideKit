@@ -21,11 +21,16 @@ import { config, llmConfigured } from './config.mjs';
 import { generateSpec, validateSpec } from './ai.mjs';
 import { compileSvgsToPptx, pptMasterStatus, listCompiled } from './pptmaster.mjs';
 import { requestScope, recentEntries, readDay, logFiles } from './log.mjs';
+import { checkQuality, capabilityStatus, scaffoldAnimations } from './pptCapabilities.mjs';
+import { planStage1, planStage2 } from './planner.mjs';
 import { getTemplate } from '../src/templates.js';
 import { buildPageOps } from '../src/features/paint.js';
 import { opsToSvg } from '../src/core/opsToSvg.js';
 
-const MAX_BODY = 1024 * 512; // 512 KB is far more than a page spec needs
+const MAX_BODY = 1024 * 512;
+
+/** Keeps a user brief to a sane size before it reaches the model. */
+const clampBrief = (s) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, 4000); // 512 KB is far more than a page spec needs
 
 function sendJson(res, status, payload) {
   const body = JSON.stringify(payload);
@@ -85,6 +90,7 @@ export async function handleApi(req, res, url) {
         envFile: config.envFile,
         outDir: config.outDir,
         logDir: config.logDir,
+        capabilities: capabilityStatus(),
       });
     }
 
@@ -189,6 +195,75 @@ export async function handleApi(req, res, url) {
 
     if (path === '/api/logs/files' && req.method === 'GET') {
       return sendJson(res, 200, { ok: true, dir: config.logDir, files: logFiles() });
+    }
+
+    /* --- ppt-master capability endpoints ------------------------------ */
+
+    if (path === '/api/capabilities' && req.method === 'GET') {
+      return sendJson(res, 200, { ok: true, ...capabilityStatus() });
+    }
+
+    if (path === '/api/quality' && req.method === 'POST') {
+      const rlog = requestScope('quality');
+      const body = await readBody(req);
+      const spec = body.pages ? body : body.spec;
+      if (!spec) return sendJson(res, 400, { error: 'No page content provided' });
+
+      const normalised = validateSpec({ title: spec.title || 'slides', pages: spec.pages || spec });
+      const size = body.size || { width: 960, height: 540 };
+      const svgs = specToSvgs(normalised.pages, body.templateId, size);
+
+      rlog.info('quality requested', {
+        pages: normalised.pages.length,
+        template: body.templateId || null,
+        stage: body.stage || 'final',
+      });
+
+      const report = await checkQuality(
+        svgs.map((svg, i) => ({ name: `${i + 1}.svg`, svg })),
+        { stage: body.stage, templateId: body.templateId, size },
+      );
+
+      return sendJson(res, 200, { ok: true, rid: rlog.rid, ...report });
+    }
+
+    if (path === '/api/animations' && req.method === 'POST') {
+      const rlog = requestScope('animations');
+      const body = await readBody(req);
+      const spec = body.pages ? body : body.spec;
+      if (!spec) return sendJson(res, 400, { error: 'No page content provided' });
+
+      const normalised = validateSpec({ title: spec.title || 'slides', pages: spec.pages || spec });
+      const size = body.size || { width: 960, height: 540 };
+      const svgs = specToSvgs(normalised.pages, body.templateId, size);
+      const result = await scaffoldAnimations(svgs);
+      rlog.info('animations scaffolded', { groups: result.groups, pages: svgs.length });
+      return sendJson(res, 200, { ok: true, rid: rlog.rid, ...result });
+    }
+
+    if (path === '/api/plan' && req.method === 'POST') {
+      const rlog = requestScope('plan');
+      const body = await readBody(req);
+      const brief = clampBrief(body.brief);
+      const stage = body.stage === 'stage2' ? 'stage2' : 'stage1';
+      if (!brief) return sendJson(res, 400, { error: 'A brief is required' });
+
+      rlog.info('plan requested', { stage, briefChars: brief.length, model: config.aiModel });
+
+      const result =
+        stage === 'stage2'
+          ? await planStage2(brief, body.contract)
+          : await planStage1(brief);
+
+      rlog.info('plan produced', {
+        stage,
+        pages: result.roster?.length ?? null,
+        directions: result.directions?.length ?? null,
+        designMode: result.design_mode ?? null,
+      });
+
+      // Stage 1 output is a contract; Stage 2 output is a roster.
+      return sendJson(res, 200, { ok: true, rid: rlog.rid, stage, ...result });
     }
 
     return sendJson(res, 404, { error: `Unknown endpoint ${path}` });
