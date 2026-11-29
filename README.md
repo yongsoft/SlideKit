@@ -158,13 +158,32 @@ That output, verified against the produced package: 11 `<p:sp>` shapes, 0
 **Requires** Node.js 18+ and PowerPoint (verified on macOS 16.115).
 
 ```bash
+./start.sh
+```
+
+That single command does the whole setup: checks Node, installs dependencies,
+builds the icon assets and manifest icons, sideloads the add-in into PowerPoint,
+reports on the optional pieces (AI key, ppt-master), then starts the local server
+with logs streaming to your terminal.
+
+Then **quit PowerPoint completely** (`Cmd+Q`), reopen it, and use
+**Home → SlideKit → Open SlideKit**.
+
+```
+./start.sh --help              show the options
+./start.sh --no-sideload       run the server without touching PowerPoint
+./start.sh --skip-install      don't run npm install
+```
+
+<details>
+<summary>Prefer the individual steps?</summary>
+
+```bash
 npm install
 npm run setup     # build icon assets + sideload the add-in manifest
 npm start         # local server; keep this running
 ```
-
-Then **quit PowerPoint completely** (`Cmd+Q`), reopen it, and use
-**Home → SlideKit → Open SlideKit**.
+</details>
 
 ### Optional: AI chat
 
@@ -292,6 +311,7 @@ error rather than failing silently.
 
 ```
 SlideKit/
+├── start.sh                     # one-command setup + start
 ├── manifest.xml                 # add-in manifest (sideload entry point)
 ├── server/                      # local backend
 │   ├── api.mjs                  # routes: health, generate, compile, download, logs
