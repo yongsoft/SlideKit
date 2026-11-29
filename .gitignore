@@ -1,0 +1,19 @@
+node_modules/
+.DS_Store
+*.log
+dist/
+
+# compiled decks
+out/
+
+# local secrets
+.env
+server/.env
+!.env.example
+!server/.env.example
+
+# ppt-master (third-party, clone separately)
+ppt-master/
+
+# backend logs
+logs/

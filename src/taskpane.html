@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SlideKit</title>
+  <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+  <link rel="stylesheet" href="taskpane.css" />
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand">
+      <div class="brand-mark">S</div>
+      <div>
+        <div class="brand-name">SlideKit</div>
+        <div class="brand-sub">Presentation toolkit</div>
+      </div>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab is-active" data-tab="chat" role="tab">Chat</button>
+    <button class="tab" data-tab="template" role="tab">Template</button>
+    <button class="tab" data-tab="icons" role="tab">Icons</button>
+  </nav>
+
+  <main>
+    <!-- Chat -->
+    <section class="panel is-active" data-panel="chat">
+      <div class="chat-status" id="chat-status"></div>
+
+      <div class="chat-log" id="chat-log"></div>
+
+      <!-- Generated deck: preview, pick pages, then insert -->
+      <div class="chat-spec" id="chat-spec" hidden>
+        <div class="chat-spec-head">
+          <span id="chat-spec-title">Generated pages</span>
+          <label class="check-inline">
+            <input type="checkbox" id="chat-select-all" checked />
+            <span id="chat-select-label">Select all</span>
+          </label>
+        </div>
+
+        <div class="page-list" id="chat-page-list"></div>
+        <div class="hint inline" id="chat-spec-count" style="display:block;margin:0 0 9px"></div>
+
+        <div class="row">
+          <button class="primary" id="btn-chat-insert">Insert 0 pages</button>
+          <button class="tool wide" id="btn-chat-export">Export .pptx</button>
+        </div>
+        <p class="hint" id="chat-export-hint"></p>
+      </div>
+
+      <div class="chat-input">
+        <textarea id="chat-text" rows="2"
+          placeholder="Describe the deck, e.g. &quot;A 2026 annual review for the leadership team, focused on revenue and next year's plan&quot;"></textarea>
+        <button class="primary" id="btn-chat-send">Send</button>
+      </div>
+      <p class="hint">Enter to send, Shift+Enter for a new line</p>
+    </section>
+
+    <!-- Template -->
+    <section class="panel" data-panel="template">
+      <div class="chips" id="tpl-categories"></div>
+
+      <div class="tpl-gallery" id="tpl-gallery"></div>
+
+      <div class="field mt">
+        <label class="field-label">
+          <span id="tpl-active-name">Template</span>
+          <span class="hint inline" id="tpl-active-desc"></span>
+        </label>
+        <div class="preview-frame">
+          <canvas id="preview-canvas"></canvas>
+        </div>
+      </div>
+
+      <button class="primary" id="btn-apply-template">Apply to this deck</button>
+      <p class="hint" id="apply-hint">Restyles the open deck: background, text colour and font. Sizes stay as they are.</p>
+
+      <div class="divider"></div>
+
+      <div class="field">
+        <label class="field-label">Insert a page <span class="hint inline">uses this template</span></label>
+        <div class="row">
+          <label class="mini">Type
+            <select id="page-kind">
+              <option value="cover">Cover</option>
+              <option value="section">Section</option>
+              <option value="bullets" selected>Bullets</option>
+              <option value="quote">Quote</option>
+              <option value="ending">Closing</option>
+            </select>
+          </label>
+          <button class="tool wide" id="btn-insert-page">Insert</button>
+        </div>
+      </div>
+
+      <details class="fold">
+        <summary>Build a deck from an outline</summary>
+        <div class="fold-body">
+          <textarea id="gen-outline" rows="8" spellcheck="false"
+            placeholder="# Deck title&#10;Optional subtitle&#10;&#10;## Section one&#10;- First point&#10;- Second point"></textarea>
+          <p class="hint">
+            <code>#</code> title · <code>##</code> section · <code>-</code> bullet · <code>&gt;</code> quote ·
+            <code>---</code> page break. Indent two spaces for a sub-bullet.
+          </p>
+          <div class="row">
+            <label class="mini">Bullets / page <input id="gen-max" type="number" min="3" max="12" value="6" /></label>
+            <label class="mini">Closing text <input id="gen-ending" type="text" value="Thank you" /></label>
+          </div>
+          <div class="row mt">
+            <button class="tool" id="btn-gen-example">Load example</button>
+            <button class="primary" id="btn-generate">Build deck</button>
+          </div>
+          <p class="hint" id="plan-count"></p>
+        </div>
+      </details>
+    </section>
+
+    <!-- Icons -->
+    <section class="panel" data-panel="icons">
+      <div class="field">
+        <input id="icon-search" type="search" placeholder="Search icons, e.g. printer, team, workflow" />
+      </div>
+
+      <div class="chips" id="icon-categories"></div>
+
+      <div class="row">
+        <label class="mini">Size <input id="icon-size" type="number" min="16" max="300" value="80" /></label>
+        <label class="mini">Colour <input id="icon-color" type="color" value="#1F2937" /></label>
+      </div>
+
+      <div class="icon-grid" id="icon-grid"></div>
+      <div class="icon-count hint" id="icon-count"></div>
+
+      <div class="row">
+        <button class="primary" id="btn-icon-insert">Insert icon</button>
+        <button class="tool wide" id="btn-icon-replace">Replace selection</button>
+      </div>
+    </section>
+  </main>
+
+  <div class="status" id="status" role="status"></div>
+
+  <script type="module" src="taskpane.js"></script>
+</body>
+</html>

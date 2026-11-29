@@ -1,0 +1,38 @@
+{
+  "name": "SlideKit",
+  "version": "0.1.0",
+  "private": true,
+  "description": "SlideKit — an AI presentation toolkit that runs inside PowerPoint: chat to deck, 24 templates, 218 offline icons.",
+  "keywords": [
+    "powerpoint",
+    "office-addin",
+    "presentation",
+    "ai",
+    "templates"
+  ],
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "start": "node scripts/serve.mjs",
+    "icons": "node scripts/build-icons.mjs",
+    "manifest-icons": "node scripts/make-icons.mjs",
+    "sideload": "node scripts/sideload.mjs",
+    "stop": "node scripts/sideload.mjs --remove",
+    "test": "node --test",
+    "test:ui": "node scripts/smoke-ui.mjs",
+    "test:layout": "node scripts/audit-layout.mjs",
+    "mock-llm": "node scripts/mock-llm.mjs",
+    "verify": "node --test && node scripts/smoke-ui.mjs && node scripts/audit-layout.mjs",
+    "setup": "npm run manifest-icons && npm run icons && npm run sideload",
+    "logs": "tail -f logs/backend-*.jsonl",
+    "shots": "node scripts/capture-shots.mjs",
+    "hero": "node scripts/compose-hero.mjs"
+  },
+  "dependencies": {
+    "office-addin-dev-certs": "^1.13.5"
+  },
+  "devDependencies": {
+    "lucide-static": "^0.469.0",
+    "puppeteer-core": "^25.19.0"
+  }
+}
