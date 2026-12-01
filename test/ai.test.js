@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { validateSpec, extractJson, PAGE_KINDS } from '../server/ai.mjs';
+import { PAGE_BUILDERS } from '../src/features/paint.js';
 
 test('extractJson: parses plain JSON', () => {
   assert.deepEqual(extractJson('{"a":1}'), { a: 1 });
@@ -197,8 +198,14 @@ test('validateSpec: quote and paragraph pages survive intact', () => {
 });
 
 test('PAGE_KINDS covers every painter in paint.js', () => {
-  assert.deepEqual(
-    [...PAGE_KINDS].sort(),
-    ['bullets', 'cover', 'ending', 'paragraphs', 'quote', 'section'],
-  );
+  // The two lists drift apart silently otherwise: a kind the model can emit but
+  // no painter handles becomes a runtime "Unknown page type" at export time.
+  const painters = [...PAGE_BUILDERS].sort();
+  assert.deepEqual([...PAGE_KINDS].sort(), painters);
+});
+
+test('PAGE_KINDS includes the visual kinds, not only text ones', () => {
+  for (const kind of ['stats', 'cards', 'chart', 'table', 'compare', 'timeline']) {
+    assert.ok(PAGE_KINDS.includes(kind), `${kind} must be generatable`);
+  }
 });

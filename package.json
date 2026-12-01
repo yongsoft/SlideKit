@@ -2,7 +2,7 @@
   "name": "SlideKit",
   "version": "0.1.0",
   "private": true,
-  "description": "SlideKit — an AI presentation toolkit inside PowerPoint: chat to deck, 43 templates (incl. 20 brand identities), 218 icons, quality checks.",
+  "description": "SlideKit — an AI presentation toolkit inside PowerPoint: chat to deck, 44 templates (incl. 20 brand identities), 218 icons, theme-aware export.",
   "keywords": [
     "powerpoint",
     "office-addin",
@@ -30,7 +30,8 @@
     "brands": "node scripts/extract-brand-templates.mjs"
   },
   "dependencies": {
-    "office-addin-dev-certs": "^1.13.5"
+    "office-addin-dev-certs": "^1.13.5",
+    "pptxgenjs": "^4.0.1"
   },
   "devDependencies": {
     "lucide-static": "^0.469.0",

@@ -1,13 +1,20 @@
 /**
  * Display list -> SVG.
  *
- * Third renderer alongside PowerPoint shapes and canvas. This one exists so the
- * pages SlideKit already knows how to lay out can be compiled by ppt-master
- * (svg_to_pptx.py) into high-fidelity native DrawingML.
+ * Feeds the optional ppt-master engine (svg_to_pptx.py). It is the only renderer
+ * that has to *lose* information: SVG has no shadows, and the compiler rejects
+ * most presentation attributes. What it must never do is fail, so:
  *
- * SVG has no automatic text wrapping, so lines are broken here using the same
- * CJK/latin width heuristic as the other renderers.
+ *   - shadows are dropped (they are depth, not structure)
+ *   - rounded corners become `rx`, which the compiler maps to a preset radius
+ *   - charts and tables are expanded into rectangles and text, the same
+ *     expansion the Office.js renderer uses
+ *
+ * SVG has no automatic text wrapping either, so lines are broken here using the
+ * same CJK/latin width heuristic as the other renderers.
  */
+
+import { expandOp } from './fallbacks.js';
 
 const escapeXml = (s) =>
   String(s ?? '')
@@ -67,7 +74,23 @@ const CAP_HEIGHT_RATIO = 0.8;
 function opToSvg(op) {
   if (op.kind === 'rect') {
     const opacity = op.transparency ? ` opacity="${(1 - op.transparency).toFixed(3)}"` : '';
-    return `<rect x="${op.left}" y="${op.top}" width="${op.width}" height="${op.height}" fill="${op.color}"${opacity}/>`;
+    const rx = op.radius > 0 ? ` rx="${op.radius}"` : '';
+    const stroke =
+      op.stroke && op.stroke.width > 0
+        ? ` stroke="${escapeXml(op.stroke.color)}" stroke-width="${op.stroke.width}"`
+        : '';
+    return (
+      `<rect x="${op.left}" y="${op.top}" width="${op.width}" height="${op.height}"` +
+      `${rx} fill="${escapeXml(op.color)}"${stroke}${opacity}/>`
+    );
+  }
+
+  if (op.kind === 'ellipse') {
+    const opacity = op.transparency ? ` opacity="${(1 - op.transparency).toFixed(3)}"` : '';
+    return (
+      `<ellipse cx="${op.left + op.width / 2}" cy="${op.top + op.height / 2}" ` +
+      `rx="${op.width / 2}" ry="${op.height / 2}" fill="${escapeXml(op.color)}"${opacity}/>`
+    );
   }
 
   const anchor = op.align === 'center' ? 'middle' : op.align === 'right' ? 'end' : 'start';
@@ -75,7 +98,7 @@ function opToSvg(op) {
 
   // Keep text as real <text> so it stays editable after compilation.
   const lines = wrapText(op.text, op.width, op.size);
-  const lineHeight = op.size * 1.45;
+  const lineHeight = op.size * (op.lineHeight || 1.28);
   const firstBaseline = op.top + op.size * CAP_HEIGHT_RATIO;
 
   const tspans = lines
@@ -88,10 +111,12 @@ function opToSvg(op) {
 
   const family = escapeXml(op.font || 'PingFang SC');
   const weight = op.bold ? ' font-weight="700"' : '';
+  const style = op.italic ? ' font-style="italic"' : '';
+  const spacing = op.tracking ? ` letter-spacing="${op.tracking}"` : '';
 
   return (
-    `<text font-family="${family}" font-size="${op.size}"${weight} fill="${op.color}" ` +
-    `text-anchor="${anchor}">${tspans}</text>`
+    `<text font-family="${family}" font-size="${op.size}"${weight}${style}${spacing} ` +
+    `fill="${escapeXml(op.color)}" text-anchor="${anchor}">${tspans}</text>`
   );
 }
 
@@ -100,12 +125,16 @@ function opToSvg(op) {
  *
  * @param {Array<object>} ops display list from buildPageOps
  * @param {{width:number,height:number}} size
- * @param {{lang?:string}} [opts]
+ * @param {{lang?:string, theme?:object}} [opts]
  * @returns {string} SVG markup
  */
 export function opsToSvg(ops, size, opts = {}) {
   const lang = opts.lang || 'zh-CN';
-  const body = ops.map(opToSvg).join('\n  ');
+
+  const flat = [];
+  for (const op of ops) flat.push(...expandOp(op, opts.theme || {}));
+
+  const body = flat.map(opToSvg).join('\n  ');
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" width="${size.width}" height="${size.height}" ` +
     `viewBox="0 0 ${size.width} ${size.height}" lang="${escapeXml(lang)}">\n  ${body}\n</svg>`
@@ -113,9 +142,10 @@ export function opsToSvg(ops, size, opts = {}) {
 }
 
 /** Renders many pages at once; index order is preserved by the compiler. */
-export function pagesToSvgList(pages, tpl, size, buildPageOps) {
+export function pagesToSvgList(pages, tpl, size, buildPageOps, theme = {}) {
+  const t = { accent: tpl.palette.accent, body: tpl.palette.title, ...theme };
   return pages.map((page, i) => ({
     name: `${String(i + 1).padStart(2, '0')}.svg`,
-    svg: opsToSvg(buildPageOps(page, tpl, size), size),
+    svg: opsToSvg(buildPageOps(page, tpl, size), size, { theme: t }),
   }));
 }

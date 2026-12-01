@@ -9,57 +9,9 @@ import assert from 'node:assert/strict';
  * painters. Everything here targets that boundary.
  */
 
-const { buildSpecLock } = await import('../server/pptCapabilities.mjs');
 const { getTemplate, metricsFor } = await import('../src/templates.js');
 
 const SIZE = { width: 960, height: 540 };
-
-/* ---------------- spec lock ---------------- */
-
-test('buildSpecLock: declares the canvas it was given', () => {
-  const lock = buildSpecLock('minimal-white', SIZE);
-  assert.match(lock, /- viewBox: 0 0 960 540/);
-  assert.match(lock, /- format: PPT 16:9/);
-});
-
-test('buildSpecLock: uses the template palette', () => {
-  const tpl = getTemplate('brand-mckinsey');
-  const lock = buildSpecLock('brand-mckinsey', SIZE);
-  assert.ok(lock.includes(`- bg: ${tpl.palette.bg}`), 'bg from palette');
-  assert.ok(lock.includes(`- accent: ${tpl.palette.accent}`), 'accent from palette');
-  assert.ok(lock.includes(`- text: ${tpl.palette.title}`), 'text from palette');
-});
-
-test('buildSpecLock: size anchors match what the painters actually use', () => {
-  // If these drift, the checker reports false "outside role anchor" warnings.
-  const m = metricsFor(SIZE);
-  const lock = buildSpecLock('forest', SIZE);
-  assert.ok(lock.includes(`- body: ${m.bodySize}`), `body ${m.bodySize}`);
-  assert.ok(lock.includes(`- title: ${m.pageTitleSize}`), `title ${m.pageTitleSize}`);
-  assert.ok(lock.includes(`- cover_title: ${m.coverTitleSize}`), `cover ${m.coverTitleSize}`);
-  assert.ok(lock.includes(`- bullet: ${m.bulletSize}`), `bullet ${m.bulletSize}`);
-});
-
-test('buildSpecLock: required schema keys are present', () => {
-  const lock = buildSpecLock('steel', SIZE);
-  for (const key of ['pptx_structure', 'typography', 'colors', 'font_family', 'title_family', 'body_family']) {
-    assert.ok(lock.includes(key), `missing ${key}`);
-  }
-  assert.match(lock, /- mode: flat/);
-});
-
-test('buildSpecLock: follows the scaling for a 4:3 canvas', () => {
-  const lock = buildSpecLock('paper', { width: 720, height: 540 });
-  assert.match(lock, /- viewBox: 0 0 720 540/);
-  const m = metricsFor({ width: 720, height: 540 });
-  assert.ok(lock.includes(`- body: ${m.bodySize}`));
-});
-
-test('buildSpecLock: unknown template id still produces a valid lock', () => {
-  const lock = buildSpecLock('does-not-exist', SIZE);
-  assert.match(lock, /typography/);
-  assert.match(lock, /- mode: flat/);
-});
 
 /* ---------------- planner normalisation ---------------- */
 
@@ -105,43 +57,72 @@ test('planner exports the two stages as separate functions', () => {
 
 /* ---------------- quality report shaping ---------------- */
 
-const { checkQuality } = await import('../server/pptCapabilities.mjs');
+// The checker no longer shells out to Python: it is arithmetic over the display
+// list, so these assertions run everywhere with no fixture and no skip.
+const { checkDeck, checkPage, backgroundAt } = await import('../server/quality.mjs');
+const { buildPageOps: buildOps } = await import('../src/features/paint.js');
 
-test('checkQuality: rejects an empty page list before spawning Python', async () => {
-  await assert.rejects(() => checkQuality([], {}), /No pages to check/);
-});
-
-test('checkQuality: a real run returns a shaped report', async (t) => {
-  // This exercises the actual Python checker. Skip when ppt-master is absent so
-  // the suite stays runnable on a machine without the checkout.
-  const { capabilityStatus } = await import('../server/pptCapabilities.mjs');
-  const caps = capabilityStatus();
-  if (!caps.available.quality) {
-    t.skip('svg_quality_checker.py not available');
-    return;
-  }
-
-  const { buildPageOps } = await import('../src/features/paint.js');
-  const { opsToSvg } = await import('../src/core/opsToSvg.js');
-
-  const pages = [
+const cleanDeck = () =>
+  [
     { kind: 'cover', title: 'Quality probe', subtitle: 'Automated test' },
     { kind: 'bullets', title: 'Findings', bullets: [{ text: 'Revenue up 30%', level: 1 }] },
-  ];
-  const tpl = getTemplate('minimal-white');
-  const svgs = pages.map((pg) => opsToSvg(buildPageOps(pg, tpl, SIZE), SIZE));
+  ].map((pg, i) => ({ page: `p${i + 1}`, ops: buildOps(pg, getTemplate('minimal-white'), SIZE), size: SIZE }));
 
-  const report = await checkQuality(
-    svgs.map((svg, i) => ({ name: `${i + 1}.svg`, svg })),
-    { stage: 'final', templateId: 'minimal-white', size: SIZE },
-  );
-
-  assert.equal(typeof report.ok, 'boolean');
+test('checkDeck: a correctly laid out deck passes', () => {
+  const report = checkDeck(cleanDeck());
+  assert.equal(report.ok, true);
+  assert.equal(report.counts.blocking, 0);
   assert.equal(report.detailAvailable, true);
-  assert.ok(Array.isArray(report.blocking));
-  assert.ok(Array.isArray(report.warnings));
-  assert.equal(typeof report.counts.blocking, 'number');
+});
 
-  // `ok` must agree with the counts, or a caller would ship a blocked deck.
+test('checkDeck: ok always mirrors the blocking count', () => {
+  const report = checkDeck(cleanDeck());
   assert.equal(report.ok, report.counts.blocking === 0, 'ok must mirror the blocking count');
+});
+
+test('checkDeck: catches a box that runs past the slide edge', () => {
+  // A synthetic op, so the test asserts the detector rather than whatever the
+  // painters happen to do at this size.
+  const ops = [
+    { kind: 'rect', left: 0, top: 0, width: 960, height: 540, color: '#FFFFFF' },
+    { kind: 'text', text: 'Off the page', left: 100, top: 520, width: 400, height: 60, size: 20, bold: false, color: '#1A1D23', align: 'left' },
+  ];
+  const report = checkDeck([{ page: 'p1', ops, size: SIZE }]);
+  assert.equal(report.ok, false);
+  assert.match(report.blocking[0].message, /past the bottom edge/);
+});
+
+test('checkDeck: catches a real page whose bullets do not fit', () => {
+  // Six bullets of ~110 CJK characters each run past the 540pt canvas once the
+  // layout can no longer compress the gaps. Five still fit, so the threshold is
+  // real rather than "any long content fails".
+  const bullets = Array.from({ length: 6 }, () => ({ text: '要'.repeat(110), level: 1 }));
+
+  const fits = buildOps({ kind: 'bullets', title: 'Fits', bullets: bullets.slice(0, 5) }, getTemplate('minimal-white'), SIZE);
+  assert.equal(checkDeck([{ page: 'ok', ops: fits, size: SIZE }]).ok, true, 'five bullets must fit');
+
+  const ops = buildOps({ kind: 'bullets', title: 'Too much', bullets }, getTemplate('minimal-white'), SIZE);
+  const report = checkDeck([{ page: 'p7', ops, size: SIZE }]);
+
+  assert.equal(report.ok, false);
+  assert.ok(report.counts.blocking > 0);
+  assert.ok(report.blocking.every((b) => b.page.startsWith('p7.')), 'every finding names its page');
+});
+
+test('backgroundAt: the last covering rect wins, matching paint order', () => {
+  const ops = [
+    { kind: 'rect', left: 0, top: 0, width: 100, height: 100, color: '#FFFFFF' },
+    { kind: 'rect', left: 0, top: 0, width: 50, height: 50, color: '#123456' },
+  ];
+  assert.equal(backgroundAt(ops, 10, 10), '#123456');
+  assert.equal(backgroundAt(ops, 80, 80), '#FFFFFF');
+});
+
+test('checkPage: an unreadable contrast pair blocks', () => {
+  const ops = [
+    { kind: 'rect', left: 0, top: 0, width: 960, height: 540, color: '#FFFFFF' },
+    { kind: 'text', text: 'Nearly invisible', left: 100, top: 100, width: 400, height: 40, size: 20, bold: false, color: '#F2F2F2', align: 'left' },
+  ];
+  const report = checkPage(ops, { width: 960, height: 540 });
+  assert.equal(report.blocking.some((b) => /contrast/i.test(b.message)), true);
 });

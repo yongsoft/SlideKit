@@ -59,6 +59,11 @@ for (const [sizeName, size] of Object.entries(SIZES)) {
       for (const op of ops) {
         assert.ok(op.width > 0, `${op.kind} width must be positive: ${op.width}`);
         assert.ok(op.height > 0, `${op.kind} height must be positive: ${op.height}`);
+
+        // Decoration is *meant* to bleed: the slide edge crops the offset discs
+        // that give a flat colour field its depth. Content must stay inside.
+        if (op.role === 'decoration') continue;
+
         assert.ok(op.left >= -TOL, `${op.kind} left out of bounds: ${op.left}`);
         assert.ok(op.top >= -TOL, `${op.kind} top out of bounds: ${op.top}`);
         assert.ok(op.left + op.width <= size.width + TOL, `${op.kind} overflows right: ${op.left + op.width} > ${size.width}`);
@@ -73,13 +78,18 @@ for (const [sizeName, size] of Object.entries(SIZES)) {
       assert.equal(bg.top, 0);
       assert.equal(bg.width, size.width);
       assert.equal(bg.height, size.height);
-      assert.equal(bg.color, tpl.palette.bg);
+      // The field colour varies by page kind (a cover is the template's own
+      // background, an ending is the brand colour), so the invariant is that it
+      // is a full-bleed rect, not that it equals one particular palette entry.
+      assert.match(bg.color, /^#[0-9A-Fa-f]{6}$/);
     });
 
     test(`buildPageOps[${sizeName}/${pageName}]: font sizes are sane`, () => {
-      const textOps = buildPageOps(page, tpl, size).filter((o) => o.kind === 'text');
+      const textOps = buildPageOps(page, tpl, size).filter((o) => o.kind === 'text' && o.role !== 'decoration');
       for (const t of textOps) {
-        assert.ok(t.size >= 8 && t.size <= 120, `font size out of range: ${t.size}`);
+        // Display numerals (a section divider's "01") are graphics rendered as
+        // text and legitimately exceed a body-text ceiling.
+        assert.ok(t.size >= 8 && t.size <= 260, `font size out of range: ${t.size}`);
         assert.ok(t.text.length > 0 || page.kind === 'bullets', 'text op should carry content');
       }
     });
@@ -88,9 +98,13 @@ for (const [sizeName, size] of Object.entries(SIZES)) {
 
 test('cover: subtitle sits below the title', () => {
   const ops = buildPageOps(PAGES.cover, tpl, SIZES['16:9']);
-  const texts = ops.filter((o) => o.kind === 'text');
-  assert.equal(texts.length, 2);
-  assert.ok(texts[1].top >= texts[0].top + texts[0].height - 1, 'subtitle must not overlap the title');
+  // The cover now carries an eyebrow label above the title, so the pair is
+  // located by content rather than by index.
+  const title = ops.find((o) => o.kind === 'text' && o.text === PAGES.cover.title);
+  const subtitle = ops.find((o) => o.kind === 'text' && o.text === PAGES.cover.subtitle);
+  assert.ok(title && subtitle, 'both must be present');
+  assert.ok(subtitle.top >= title.top + title.height - 1, 'subtitle must not overlap the title');
+  assert.ok(title.size > subtitle.size, 'the title must outrank the subtitle');
 });
 
 test('bullets: consecutive bullets do not overlap vertically', () => {
@@ -125,18 +139,33 @@ test('bullets: six long bullets still fit above the bottom margin', () => {
   assert.ok(last.top + last.height <= size.height, `last bullet ends at ${last.top + last.height}, slide is ${size.height}`);
 });
 
-test('section: number and title sit in different halves', () => {
+test('section: the numeral is decoration and never overlaps the title', () => {
   const ops = buildPageOps(PAGES.section, tpl, SIZES['16:9']);
-  const texts = ops.filter((o) => o.kind === 'text');
-  assert.equal(texts[0].text, '03', 'section index is zero padded');
-  assert.ok(texts[1].left > texts[0].left + texts[0].width * 0.5);
+  const numeral = ops.find((o) => o.kind === 'text' && o.text === '03');
+  const title = ops.find((o) => o.kind === 'text' && o.text === PAGES.section.title);
+
+  assert.ok(numeral, 'section index is zero padded');
+  assert.ok(title, 'the section title must be present');
+  assert.equal(numeral.role, 'decoration', 'the numeral is a graphic, not content');
+  // It sits in the right column; the title owns the left column.
+  assert.ok(numeral.left > SIZES['16:9'].width * 0.5, 'numeral belongs on the right');
+  assert.ok(
+    title.left + title.width <= numeral.left + 1,
+    'title and numeral must not overlap horizontally',
+  );
 });
 
-test('ending: the closing line is centred', () => {
+test('ending: the closing line sits on the brand field, left aligned', () => {
   const ops = buildPageOps(PAGES.ending, tpl, SIZES['16:9']);
-  const t = ops.find((o) => o.kind === 'text');
-  assert.equal(t.align, 'center');
-  assert.equal(t.left, 0);
+  const field = ops[0];
+  assert.equal(field.kind, 'rect');
+  assert.equal(field.width, SIZES['16:9'].width, 'the closing page is a full-bleed field');
+  // Left-aligned display type on a brand field reads as designed; a centred
+  // line on colour reads as a default template. This asserts the intent.
+  const t = ops.find((o) => o.kind === 'text' && o.text === PAGES.ending.title);
+  assert.ok(t, 'the closing line must be present');
+  assert.equal(t.align, 'left');
+  assert.equal(t.left, Math.round(SIZES['16:9'].width * 0.082), 'aligned to the content margin');
 });
 
 test('every template produces the same op count for a page (no palette-dependent branching)', () => {

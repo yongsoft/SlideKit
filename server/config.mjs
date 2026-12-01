@@ -43,9 +43,13 @@ const fileEnv = envFiles.reduce((acc, path) => ({ ...acc, ...loadEnvFile(path) }
 const pick = (key, fallback = '') => process.env[key] ?? fileEnv[key] ?? fallback;
 
 /**
- * ppt-master can live either inside the project (`SlideKit/ppt-master`, the
- * vendored layout) or beside it (`Dev/ppt-master`). Probe the ones that exist
- * rather than making the user configure a path that is already obvious.
+ * ppt-master is now an *optional* fallback, not a requirement.
+ *
+ * The default engine writes .pptx directly in Node (server/deck.mjs), so a stock
+ * checkout needs no Python at all. The SVG-compile path stays behind
+ * ENGINE=pptmaster for anyone who wants it; it can live either inside the
+ * project (`SlideKit/ppt-master`) or beside it (`Dev/ppt-master`), and the ones
+ * that exist are probed rather than configured.
  */
 function detectPptMaster() {
   const explicit = pick('PPT_MASTER_PATH', '');
@@ -67,6 +71,13 @@ const pptMasterPath = detectPptMaster();
 
 export const config = {
   port: Number(pick('PORT', '3456')),
+
+  /**
+   * Which writer produces .pptx files.
+   *   pptxgenjs  (default) pure Node, ~1 ms/page, no Python, theme-driven
+   *   pptmaster            SVG -> DrawingML via a Python subprocess
+   */
+  engine: pick('ENGINE', 'pptxgenjs').trim().toLowerCase() === 'pptmaster' ? 'pptmaster' : 'pptxgenjs',
 
   pptMasterPath,
   // Prefer ppt-master's own venv when present — it has python-pptx et al.

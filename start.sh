@@ -7,7 +7,7 @@
 #   2. installs dependencies if missing
 #   3. builds icon assets and the manifest icons if missing
 #   4. sideloads the add-in manifest into PowerPoint (idempotent)
-#   5. warns about optional pieces (AI key, ppt-master)
+#   5. reports the export engine and warns about optional pieces (AI key)
 #   6. starts the local HTTPS server in the foreground, where the logs stream
 #
 # Usage:
@@ -125,19 +125,28 @@ else
   dim "cp server/.env.example server/.env   then set AI_API_KEY"
 fi
 
-# ppt-master present with a usable venv?
-PM_DIR="$ROOT/ppt-master"
-if [ -f "$PM_DIR/skills/ppt-master/scripts/svg_to_pptx.py" ]; then
-  ok "ppt-master found"
-  if [ -x "$PM_DIR/.venv/bin/python" ]; then
-    ok "ppt-master virtualenv ready"
+# Export works in-process by default; ppt-master is only needed for ENGINE=pptmaster.
+# sed, not grep: under `set -euo pipefail` a grep with no match makes the whole
+# command substitution fail and kills the script before the server ever starts.
+ENGINE="$(sed -n 's/^ENGINE=//p' "$ROOT/server/.env" 2>/dev/null | tail -1 | tr -d '[:space:]')"
+ENGINE="${ENGINE:-pptxgenjs}"
+if node -e "require.resolve('pptxgenjs')" >/dev/null 2>&1; then
+  ok "export engine ready (${ENGINE})"
+else
+  fail "pptxgenjs is missing — run npm install"
+fi
+
+if [ "$ENGINE" = "pptmaster" ]; then
+  PM_DIR="$ROOT/ppt-master"
+  if [ -f "$PM_DIR/skills/ppt-master/scripts/svg_to_pptx.py" ] && [ -x "$PM_DIR/.venv/bin/python" ]; then
+    ok "ppt-master found with a usable virtualenv"
   else
-    warn "ppt-master has no .venv — .pptx export will fail"
+    fail "ENGINE=pptmaster needs ppt-master and its .venv"
+    dim "git clone https://github.com/hugohe3/ppt-master.git ppt-master"
     dim "cd ppt-master && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt"
   fi
 else
-  warn "ppt-master not found — .pptx export will be unavailable"
-  dim "git clone https://github.com/hugohe3/ppt-master.git ppt-master"
+  dim "ppt-master not needed at ENGINE=pptxgenjs (SVG engine is opt-in)"
 fi
 
 # Port already in use? Offer a clear message rather than a stack trace.

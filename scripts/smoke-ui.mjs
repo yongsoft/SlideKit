@@ -131,7 +131,8 @@ try {
     const res = await fetch('/api/capabilities');
     return res.ok ? res.json() : null;
   });
-  check('能力探测接口可用', Boolean(caps?.available), Object.entries(caps?.available || {}).filter(([, v]) => v).map(([k]) => k).join(','));
+  check('能力探测接口可用', Boolean(caps?.active), `engine=${caps?.active}`);
+  check('默认引擎为 pptxgenjs（无需 Python）', caps?.active === 'pptxgenjs', caps?.active);
 
   // --- logs stay out of the add-in: they are a backend concern ---
   const logLeak = await page.evaluate(() => ({

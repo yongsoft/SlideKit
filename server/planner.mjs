@@ -53,7 +53,15 @@ Return JSON only, no commentary, no code fences:
   "roster": [
     {"kind": "cover", "title": "Deck title", "subtitle": "optional"},
     {"kind": "section", "title": "Section name", "index": 1},
-    {"kind": "bullets", "title": "Slide title", "job": "what this page must do for the reader", "bullets": ["point"]},
+    {"kind": "stats", "title": "Slide title", "job": "...", "stats": [{"value": "1.2x", "label": "short label"}]},
+    {"kind": "cards", "title": "Slide title", "job": "...", "cards": [{"title": "Card", "body": "one sentence"}]},
+    {"kind": "chart", "title": "Slide title", "job": "...", "chartType": "column",
+     "data": {"labels": ["Q1", "Q2"], "series": [{"name": "Revenue", "values": [22, 26]}]}},
+    {"kind": "table", "title": "Slide title", "job": "...", "columns": ["A", "B"], "rows": [["1", "2"]]},
+    {"kind": "compare", "title": "Slide title", "job": "...",
+     "left": {"title": "Option A", "points": ["..."]}, "right": {"title": "Option B", "points": ["..."]}},
+    {"kind": "timeline", "title": "Slide title", "job": "...", "steps": [{"title": "Phase", "body": "one sentence"}]},
+    {"kind": "bullets", "title": "Slide title", "job": "...", "bullets": ["point"]},
     {"kind": "paragraphs", "title": "Slide title", "job": "...", "paragraphs": ["a full sentence"]},
     {"kind": "quote", "title": "Attribution", "text": "the takeaway"},
     {"kind": "ending", "title": "Thank you"}
@@ -66,7 +74,15 @@ Rules:
 - The roster must start with cover and end with ending.
 - Each roster entry has a "job": what that page must accomplish. This is the field
   the page designer will be judged against, so make it specific.
+- Choose the page kind that fits the job. Use "stats" for headline numbers,
+  "cards" for parallel ideas, "chart" when the argument needs a trend, "table"
+  for detail, "compare" for trade-offs and "timeline" for phased plans. Fall
+  back to "bullets" only when nothing else fits — a roster of bullet pages is a
+  failed roster.
+- "chartType" is "column" or "bar" only; 3-8 labels, 1-2 series, numeric values.
 - At most 6 bullets per page; keep bullets under 20 words.
+- Never invent precise statistics. If the brief has no data, plan a page that
+  asks for it or use qualitative cards instead of a chart.
 - Write all values in the same language the user used.`;
 
 /** Reads a chat completion, tolerating extra prose around the JSON. */

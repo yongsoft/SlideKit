@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import devCerts from 'office-addin-dev-certs';
 
 import { handleApi } from '../server/api.mjs';
-import { pptMasterStatus } from '../server/pptmaster.mjs';
+import { engineStatus } from '../server/render.mjs';
 import { config, llmConfigured } from '../server/config.mjs';
 import { initLogger, pruneLogs, info, error, closeLogger } from '../server/log.mjs';
 
@@ -84,12 +84,14 @@ const options = await devCerts.getHttpsServerOptions();
 const server = https.createServer(options, handler);
 
 server.listen(PORT, '127.0.0.1', () => {
-  const pm = pptMasterStatus();
+  const engines = engineStatus();
   const ai = llmConfigured();
+  const svgReady = engines.engines.pptmaster.available;
 
   info('server', 'started', {
     url: `https://localhost:${PORT}`,
-    pptMaster: pm.available ? pm.path : 'unavailable',
+    engine: engines.active,
+    svgFallback: svgReady ? 'ready' : 'unavailable',
     model: ai ? config.aiModel : 'not configured',
     logDir: config.logDir,
     logLevel: config.logLevel,
@@ -100,7 +102,8 @@ server.listen(PORT, '127.0.0.1', () => {
   console.log('');
   console.log(`  SlideKit is running: https://localhost:${PORT}/src/taskpane.html`);
   console.log('');
-  console.log(`  ppt-master : ${pm.available ? `ready (${pm.path})` : 'unavailable — ' + pm.hint}`);
+  console.log(`  Engine     : ${engines.active}${engines.active === 'pptxgenjs' ? ' (in-process, no Python)' : ''}`);
+  console.log(`  SVG backup : ${svgReady ? 'available (ENGINE=pptmaster to use)' : 'not installed (optional)'}`);
   console.log(`  AI model   : ${ai ? `configured (${config.aiModel})` : 'not configured — set AI_API_KEY in server/.env'}`);
   console.log(`  Logs       : ${config.logDir} (level ${config.logLevel}, keep ${config.logKeepDays}d)`);
   console.log('');

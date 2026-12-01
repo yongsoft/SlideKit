@@ -2,9 +2,9 @@
      font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif">
   <title>SlideKit architecture</title>
   <desc>
-    Top layer: PowerPoint task pane with three tabs and Office.js, plus a shared display-list
-    core feeding three renderers. Bottom layer: a same-origin HTTPS backend that proxies the
-    LLM and drives the ppt-master compiler, writing JSONL logs.
+    Top layer: the PowerPoint task pane with three tabs and Office.js, plus a shared display-list
+    core feeding four renderers. Bottom layer: a same-origin HTTPS backend that proxies the LLM,
+    checks quality over the same display list, and writes the deck in-process with pptxgenjs.
   </desc>
 
   <defs>
@@ -18,141 +18,149 @@
   <rect width="980" height="700" fill="#FFFFFF"/>
 
   <!-- ============ layer: PowerPoint host ============ -->
-  <rect x="24" y="20" width="932" height="330" rx="16" fill="#F7F9FC" stroke="#D8E0EB" stroke-width="1"/>
+  <rect x="24" y="20" width="932" height="344" rx="16" fill="#F7F9FC" stroke="#D8E0EB" stroke-width="1"/>
   <text x="46" y="48" font-size="13" font-weight="600" fill="#38506B" letter-spacing="0.4">
     POWERPOINT · TASK PANE (Office.js)
   </text>
 
   <!-- tabs -->
   <g>
-    <rect x="46" y="66" width="146" height="54" rx="10" fill="#FFFFFF" stroke="#D24726" stroke-width="1.5"/>
-    <text x="119" y="88" font-size="12.5" font-weight="600" fill="#1A1D23" text-anchor="middle">Chat</text>
-    <text x="119" y="106" font-size="10.5" fill="#7A8291" text-anchor="middle">AI generates pages</text>
+    <rect x="46" y="64" width="146" height="52" rx="10" fill="#FFFFFF" stroke="#D24726" stroke-width="1.5"/>
+    <text x="119" y="85" font-size="12.5" font-weight="600" fill="#1A1D23" text-anchor="middle">Chat</text>
+    <text x="119" y="102" font-size="10.5" fill="#7A8291" text-anchor="middle">plan · generate · check</text>
 
-    <rect x="204" y="66" width="146" height="54" rx="10" fill="#FFFFFF" stroke="#D8E0EB" stroke-width="1"/>
-    <text x="277" y="88" font-size="12.5" font-weight="600" fill="#1A1D23" text-anchor="middle">Template</text>
-    <text x="277" y="106" font-size="10.5" fill="#7A8291" text-anchor="middle">24 presets</text>
+    <rect x="204" y="64" width="146" height="52" rx="10" fill="#FFFFFF" stroke="#D8E0EB" stroke-width="1"/>
+    <text x="277" y="85" font-size="12.5" font-weight="600" fill="#1A1D23" text-anchor="middle">Template</text>
+    <text x="277" y="102" font-size="10.5" fill="#7A8291" text-anchor="middle">44 presets</text>
 
-    <rect x="362" y="66" width="146" height="54" rx="10" fill="#FFFFFF" stroke="#D8E0EB" stroke-width="1"/>
-    <text x="435" y="88" font-size="12.5" font-weight="600" fill="#1A1D23" text-anchor="middle">Icons</text>
-    <text x="435" y="106" font-size="10.5" fill="#7A8291" text-anchor="middle">218 offline</text>
+    <rect x="362" y="64" width="146" height="52" rx="10" fill="#FFFFFF" stroke="#D8E0EB" stroke-width="1"/>
+    <text x="435" y="85" font-size="12.5" font-weight="600" fill="#1A1D23" text-anchor="middle">Icons</text>
+    <text x="435" y="102" font-size="10.5" fill="#7A8291" text-anchor="middle">218 offline</text>
   </g>
 
   <!-- shared core -->
-  <rect x="46" y="150" width="618" height="176" rx="12" fill="#FFFFFF" stroke="#D8E0EB" stroke-width="1"/>
-  <text x="66" y="176" font-size="12" font-weight="600" fill="#38506B" letter-spacing="0.3">SHARED CORE</text>
+  <rect x="46" y="136" width="608" height="212" rx="12" fill="#FFFFFF" stroke="#D8E0EB" stroke-width="1"/>
+  <text x="66" y="161" font-size="12" font-weight="600" fill="#38506B" letter-spacing="0.3">SHARED CORE</text>
+  <text x="290" y="161" font-size="9.5" fill="#8A919D">12 page layouts, one vocabulary</text>
 
-  <rect x="66" y="190" width="176" height="52" rx="8" fill="#EAF0FA" stroke="#B9CBE4" stroke-width="1"/>
-  <text x="154" y="211" font-size="12" font-weight="600" fill="#20456F" text-anchor="middle">buildPageOps()</text>
-  <text x="154" y="229" font-size="10" fill="#4A6785" text-anchor="middle">display list · no DOM</text>
+  <rect x="66" y="188" width="164" height="60" rx="8" fill="#EAF0FA" stroke="#B9CBE4" stroke-width="1"/>
+  <text x="148" y="209" font-size="12" font-weight="600" fill="#20456F" text-anchor="middle">buildPageOps()</text>
+  <text x="148" y="225" font-size="9.5" fill="#4A6785" text-anchor="middle">rect · text · ellipse</text>
+  <text x="148" y="238" font-size="9.5" fill="#4A6785" text-anchor="middle">chart · table</text>
 
-  <path d="M242 216 L282 216" stroke="#8A919D" stroke-width="1.6" fill="none" marker-end="url(#ar)"/>
+  <path d="M230 218 L270 218" stroke="#8A919D" stroke-width="1.6" fill="none" marker-end="url(#ar)"/>
 
-  <!-- three renderers -->
-  <rect x="292" y="186" width="164" height="42" rx="8" fill="#EAF5EE" stroke="#B7DCC6" stroke-width="1"/>
-  <text x="374" y="205" font-size="11" fill="#1F5233" text-anchor="middle">renderOpsToSlide()</text>
-  <text x="374" y="219" font-size="9.5" fill="#3F7355" text-anchor="middle">native shapes → deck</text>
+  <!-- four renderers -->
+  <rect x="280" y="170" width="178" height="38" rx="8" fill="#EAF5EE" stroke="#B7DCC6" stroke-width="1"/>
+  <text x="369" y="185" font-size="11" fill="#1F5233" text-anchor="middle">renderOpsToSlide()</text>
+  <text x="369" y="199" font-size="9.5" fill="#3F7355" text-anchor="middle">native shapes → open deck</text>
 
-  <rect x="292" y="234" width="164" height="42" rx="8" fill="#EAF5EE" stroke="#B7DCC6" stroke-width="1"/>
-  <text x="374" y="253" font-size="11" fill="#1F5233" text-anchor="middle">drawOpsToCanvas()</text>
-  <text x="374" y="267" font-size="9.5" fill="#3F7355" text-anchor="middle">preview &amp; thumbnails</text>
+  <rect x="280" y="214" width="178" height="38" rx="8" fill="#EAF5EE" stroke="#B7DCC6" stroke-width="1"/>
+  <text x="369" y="229" font-size="11" fill="#1F5233" text-anchor="middle">drawOpsToCanvas()</text>
+  <text x="369" y="243" font-size="9.5" fill="#3F7355" text-anchor="middle">preview &amp; thumbnails</text>
 
-  <rect x="292" y="282" width="164" height="42" rx="8" fill="#FDF0E8" stroke="#E8C4AD" stroke-width="1"/>
-  <text x="374" y="301" font-size="11" fill="#7A3B19" text-anchor="middle">opsToSvg()</text>
-  <text x="374" y="315" font-size="9.5" fill="#8A5230" text-anchor="middle">SVG for the compiler</text>
+  <rect x="280" y="258" width="178" height="38" rx="8" fill="#E8F0FC" stroke="#9DBEE6" stroke-width="1.6"/>
+  <text x="369" y="273" font-size="11" font-weight="600" fill="#17456F" text-anchor="middle">renderOpsToPptx()</text>
+  <text x="369" y="287" font-size="9.5" fill="#2B6396" text-anchor="middle">.pptx · default export</text>
+
+  <rect x="280" y="302" width="178" height="38" rx="8" fill="#FDF0E8" stroke="#E8C4AD" stroke-width="1"/>
+  <text x="369" y="317" font-size="11" fill="#7A3B19" text-anchor="middle">opsToSvg()</text>
+  <text x="369" y="331" font-size="9.5" fill="#8A5230" text-anchor="middle">SVG · optional engine</text>
 
   <!-- other core modules -->
-  <rect x="476" y="186" width="168" height="42" rx="8" fill="#FFFFFF" stroke="#D8E0EB" stroke-width="1"/>
-  <text x="560" y="205" font-size="11" fill="#3D4650" text-anchor="middle">outline.js</text>
-  <text x="560" y="219" font-size="9.5" fill="#7A8291" text-anchor="middle">outline → page plan</text>
+  <rect x="474" y="170" width="160" height="38" rx="8" fill="#FFFFFF" stroke="#D8E0EB" stroke-width="1"/>
+  <text x="554" y="185" font-size="11" fill="#3D4650" text-anchor="middle">plate.js</text>
+  <text x="554" y="199" font-size="9.5" fill="#7A8291" text-anchor="middle">tokens · panels · contrast</text>
 
-  <rect x="476" y="234" width="168" height="42" rx="8" fill="#FFFFFF" stroke="#D8E0EB" stroke-width="1"/>
-  <text x="560" y="253" font-size="11" fill="#3D4650" text-anchor="middle">templates.js</text>
-  <text x="560" y="267" font-size="9.5" fill="#7A8291" text-anchor="middle">palettes + metrics</text>
+  <rect x="474" y="214" width="160" height="38" rx="8" fill="#FFFFFF" stroke="#D8E0EB" stroke-width="1"/>
+  <text x="554" y="229" font-size="11" fill="#3D4650" text-anchor="middle">templates.js</text>
+  <text x="554" y="243" font-size="9.5" fill="#7A8291" text-anchor="middle">palettes + metrics</text>
 
-  <rect x="476" y="282" width="168" height="42" rx="8" fill="#FFFFFF" stroke="#D8E0EB" stroke-width="1"/>
-  <text x="560" y="301" font-size="11" fill="#3D4650" text-anchor="middle">applyTemplate.js</text>
-  <text x="560" y="315" font-size="9.5" fill="#7A8291" text-anchor="middle">re-skin open deck</text>
+  <rect x="474" y="258" width="160" height="38" rx="8" fill="#FFFFFF" stroke="#D8E0EB" stroke-width="1"/>
+  <text x="554" y="273" font-size="11" fill="#3D4650" text-anchor="middle">applyTemplate.js</text>
+  <text x="554" y="287" font-size="9.5" fill="#7A8291" text-anchor="middle">re-skin open deck</text>
+
+  <rect x="474" y="302" width="160" height="38" rx="8" fill="#FFFFFF" stroke="#D8E0EB" stroke-width="1"/>
+  <text x="554" y="317" font-size="11" fill="#3D4650" text-anchor="middle">quality.mjs</text>
+  <text x="554" y="331" font-size="9.5" fill="#7A8291" text-anchor="middle">checks the same ops</text>
 
   <!-- ============ layer: local backend ============ -->
-  <rect x="24" y="374" width="932" height="212" rx="16" fill="#FAFAF8" stroke="#E2DFD6" stroke-width="1"/>
-  <text x="46" y="402" font-size="13" font-weight="600" fill="#5C5346" letter-spacing="0.4">
-    LOCAL BACKEND · same origin, https://localhost:3000
+  <rect x="24" y="384" width="932" height="240" rx="16" fill="#FAFAF8" stroke="#E2DFD6" stroke-width="1"/>
+  <text x="46" y="410" font-size="13" font-weight="600" fill="#5C5346" letter-spacing="0.4">
+    LOCAL BACKEND · same origin · https://localhost:3000
   </text>
 
-  <rect x="46" y="418" width="200" height="64" rx="10" fill="#FFFFFF" stroke="#D8E0EB" stroke-width="1"/>
-  <text x="146" y="441" font-size="12" font-weight="600" fill="#1A1D23" text-anchor="middle">/api/generate</text>
-  <text x="146" y="459" font-size="10" fill="#7A8291" text-anchor="middle">conversation → page spec</text>
+  <!-- row 1: generate -->
+  <rect x="46" y="422" width="176" height="40" rx="9" fill="#FFFFFF" stroke="#D8E0EB" stroke-width="1"/>
+  <text x="134" y="447" font-size="11.5" font-weight="600" fill="#1A1D23" text-anchor="middle">/api/generate</text>
+  <path d="M222 442 L254 442" stroke="#8A919D" stroke-width="1.5" fill="none" marker-end="url(#ar)"/>
+  <rect x="258" y="422" width="176" height="40" rx="9" fill="#EEF3FB" stroke="#B9CBE4" stroke-width="1"/>
+  <text x="346" y="440" font-size="11.5" font-weight="600" fill="#20456F" text-anchor="middle">ai.mjs</text>
+  <text x="346" y="454" font-size="9.5" fill="#4A6785" text-anchor="middle">prompt + spec validation</text>
+  <path d="M434 442 L466 442" stroke="#8A919D" stroke-width="1.5" fill="none" marker-end="url(#ar)"/>
+  <rect x="470" y="422" width="196" height="40" rx="9" fill="#FDF6EC" stroke="#E6CFA8" stroke-width="1"/>
+  <text x="568" y="447" font-size="11.5" font-weight="600" fill="#6B4A16" text-anchor="middle">LLM endpoint</text>
 
-  <rect x="46" y="494" width="200" height="64" rx="10" fill="#FFFFFF" stroke="#D8E0EB" stroke-width="1"/>
-  <text x="146" y="517" font-size="12" font-weight="600" fill="#1A1D23" text-anchor="middle">/api/compile</text>
-  <text x="146" y="535" font-size="10" fill="#7A8291" text-anchor="middle">page spec → .pptx</text>
+  <!-- row 2: plan -->
+  <rect x="46" y="472" width="176" height="40" rx="9" fill="#FFFFFF" stroke="#D8E0EB" stroke-width="1"/>
+  <text x="134" y="497" font-size="11.5" font-weight="600" fill="#1A1D23" text-anchor="middle">/api/plan</text>
+  <path d="M222 492 L254 492" stroke="#8A919D" stroke-width="1.5" fill="none" marker-end="url(#ar)"/>
+  <rect x="258" y="472" width="176" height="40" rx="9" fill="#EEF3FB" stroke="#B9CBE4" stroke-width="1"/>
+  <text x="346" y="490" font-size="11.5" font-weight="600" fill="#20456F" text-anchor="middle">planner.mjs</text>
+  <text x="346" y="504" font-size="9.5" fill="#4A6785" text-anchor="middle">contract → 3 directions</text>
+  <path d="M434 492 L466 492" stroke="#8A919D" stroke-width="1.5" fill="none" marker-end="url(#ar)"/>
+  <rect x="470" y="472" width="196" height="40" rx="9" fill="#FDF6EC" stroke="#E6CFA8" stroke-width="1"/>
+  <text x="568" y="497" font-size="11.5" font-weight="600" fill="#6B4A16" text-anchor="middle">LLM endpoint ×2</text>
 
-  <path d="M246 450 L286 450" stroke="#8A919D" stroke-width="1.6" fill="none" marker-end="url(#ar)"/>
-  <path d="M246 526 L286 526" stroke="#8A919D" stroke-width="1.6" fill="none" marker-end="url(#ar)"/>
+  <!-- row 3: quality -->
+  <rect x="46" y="522" width="176" height="40" rx="9" fill="#FFFFFF" stroke="#D8E0EB" stroke-width="1"/>
+  <text x="134" y="547" font-size="11.5" font-weight="600" fill="#1A1D23" text-anchor="middle">/api/quality</text>
+  <path d="M222 542 L254 542" stroke="#8A919D" stroke-width="1.5" fill="none" marker-end="url(#ar)"/>
+  <rect x="258" y="522" width="176" height="40" rx="9" fill="#EEF3FB" stroke="#B9CBE4" stroke-width="1"/>
+  <text x="346" y="540" font-size="11.5" font-weight="600" fill="#20456F" text-anchor="middle">quality.mjs</text>
+  <text x="346" y="554" font-size="9.5" fill="#4A6785" text-anchor="middle">overflow · bounds · contrast</text>
+  <path d="M434 542 L466 542" stroke="#8A919D" stroke-width="1.5" fill="none" marker-end="url(#ar)"/>
+  <rect x="470" y="522" width="196" height="40" rx="9" fill="#F1EFE8" stroke="#D3D1C7" stroke-width="1"/>
+  <text x="568" y="547" font-size="11.5" font-weight="600" fill="#444441" text-anchor="middle">no rendering · ~1 ms</text>
 
-  <rect x="296" y="418" width="176" height="64" rx="10" fill="#EEF3FB" stroke="#B9CBE4" stroke-width="1"/>
-  <text x="384" y="441" font-size="12" font-weight="600" fill="#20456F" text-anchor="middle">ai.mjs</text>
-  <text x="384" y="459" font-size="10" fill="#4A6785" text-anchor="middle">prompt + spec validation</text>
+  <!-- row 4: compile -->
+  <rect x="46" y="572" width="176" height="40" rx="9" fill="#FFFFFF" stroke="#D8E0EB" stroke-width="1"/>
+  <text x="134" y="597" font-size="11.5" font-weight="600" fill="#1A1D23" text-anchor="middle">/api/compile</text>
+  <path d="M222 592 L254 592" stroke="#8A919D" stroke-width="1.5" fill="none" marker-end="url(#ar)"/>
+  <rect x="258" y="572" width="176" height="40" rx="9" fill="#E8F0FC" stroke="#9DBEE6" stroke-width="1.4"/>
+  <text x="346" y="590" font-size="11.5" font-weight="600" fill="#17456F" text-anchor="middle">deck.mjs</text>
+  <text x="346" y="604" font-size="9.5" fill="#2B6396" text-anchor="middle">pptxgenjs · default</text>
+  <path d="M434 592 L466 592" stroke="#8A919D" stroke-width="1.5" fill="none" marker-end="url(#ar)"/>
+  <rect x="470" y="572" width="196" height="40" rx="9" fill="#E8F0FC" stroke="#9DBEE6" stroke-width="1.4"/>
+  <text x="568" y="590" font-size="11.5" font-weight="600" fill="#17456F" text-anchor="middle">.pptx with a theme</text>
+  <text x="568" y="604" font-size="9.5" fill="#2B6396" text-anchor="middle">schemeClr · sections</text>
 
-  <rect x="296" y="494" width="176" height="64" rx="10" fill="#EEF3FB" stroke="#B9CBE4" stroke-width="1"/>
-  <text x="384" y="517" font-size="12" font-weight="600" fill="#20456F" text-anchor="middle">pptmaster.mjs</text>
-  <text x="384" y="535" font-size="10" fill="#4A6785" text-anchor="middle">compile + trace decisions</text>
+  <!-- lanes legend -->
+  <rect x="700" y="422" width="232" height="190" rx="12" fill="#FFFFFF" stroke="#D8E0EB" stroke-width="1"/>
+  <text x="718" y="446" font-size="12" font-weight="600" fill="#38506B" letter-spacing="0.3">THREE LANES</text>
 
-  <path d="M472 450 L512 450" stroke="#8A919D" stroke-width="1.6" fill="none" marker-end="url(#ar)"/>
-  <path d="M472 526 L512 526" stroke="#8A919D" stroke-width="1.6" fill="none" marker-end="url(#ar)"/>
+  <rect x="718" y="458" width="10" height="10" rx="2" fill="#3F9C63"/>
+  <text x="736" y="467" font-size="10.5" fill="#1F5233" font-weight="600">A · instant insert</text>
+  <text x="736" y="481" font-size="9.5" fill="#5B6B60">Office.js shapes into the deck</text>
 
-  <rect x="522" y="418" width="190" height="64" rx="10" fill="#FDF6EC" stroke="#E6CFA8" stroke-width="1"/>
-  <text x="617" y="441" font-size="12" font-weight="600" fill="#6B4A16" text-anchor="middle">LLM endpoint</text>
-  <text x="617" y="459" font-size="10" fill="#8A6630" text-anchor="middle">OpenAI-compatible</text>
+  <rect x="718" y="497" width="10" height="10" rx="2" fill="#2B6396"/>
+  <text x="736" y="506" font-size="10.5" fill="#17456F" font-weight="600">B · in-process export</text>
+  <text x="736" y="520" font-size="9.5" fill="#3A6589">pptxgenjs · ~1 ms/page · no Python</text>
 
-  <rect x="522" y="494" width="190" height="64" rx="10" fill="#FDF0E8" stroke="#E8C4AD" stroke-width="1"/>
-  <text x="617" y="517" font-size="12" font-weight="600" fill="#7A3B19" text-anchor="middle">ppt-master CLI</text>
-  <text x="617" y="535" font-size="10" fill="#8A5230" text-anchor="middle">SVG → DrawingML</text>
+  <rect x="718" y="536" width="10" height="10" rx="2" fill="#D08A4A"/>
+  <text x="736" y="545" font-size="10.5" fill="#7A3B19" font-weight="600">C · SVG compile</text>
+  <text x="736" y="559" font-size="9.5" fill="#7A6350">ENGINE=pptmaster · ~100 ms/page</text>
 
-  <rect x="736" y="418" width="196" height="64" rx="10" fill="#FFFFFF" stroke="#D8E0EB" stroke-width="1"/>
-  <text x="834" y="441" font-size="12" font-weight="600" fill="#1A1D23" text-anchor="middle">/api/logs</text>
-  <text x="834" y="459" font-size="10" fill="#7A8291" text-anchor="middle">+ /api/health · /download</text>
-
-  <rect x="736" y="494" width="196" height="64" rx="10" fill="#F3F1EC" stroke="#D9D4C7" stroke-width="1"/>
-  <text x="834" y="517" font-size="12" font-weight="600" fill="#4A4437" text-anchor="middle">JSONL logs</text>
-  <text x="834" y="535" font-size="10" fill="#7A7362" text-anchor="middle">per-request id, per-slide</text>
-
-  <path d="M712 526 L732 526" stroke="#8A919D" stroke-width="1.6" fill="none" marker-end="url(#ar)"/>
-
-  <!-- ============ lanes ============ -->
-  <path d="M119 120 L119 126 Q119 132 113 132 L100 132" stroke="#D24726" stroke-width="1.4"
-        fill="none" stroke-dasharray="4 3"/>
-  <text x="700" y="150" font-size="0" fill="#fff">spacer</text>
-
-  <!-- lane A / lane B legend -->
-  <g>
-    <rect x="684" y="150" width="248" height="176" rx="12" fill="#FFFFFF" stroke="#D8E0EB" stroke-width="1"/>
-    <text x="704" y="176" font-size="12" font-weight="600" fill="#38506B" letter-spacing="0.3">TWO LANES</text>
-
-    <rect x="704" y="190" width="10" height="10" rx="2" fill="#3F9C63"/>
-    <text x="722" y="199" font-size="11" fill="#1F5233" font-weight="600">A · instant insert</text>
-    <text x="722" y="215" font-size="10" fill="#5B6B60">native shapes into the open deck</text>
-    <text x="722" y="230" font-size="10" fill="#5B6B60">no backend needed · seconds</text>
-
-    <rect x="704" y="248" width="10" height="10" rx="2" fill="#D08A4A"/>
-    <text x="722" y="257" font-size="11" fill="#7A3B19" font-weight="600">B · high-fidelity export</text>
-    <text x="722" y="273" font-size="10" fill="#7A6350">SVG → ppt-master → standalone .pptx</text>
-    <text x="722" y="288" font-size="10" fill="#7A6350">1–2 s per page · needs the backend</text>
-
-    <text x="704" y="312" font-size="9.5" fill="#8A919D">Both consume the same page spec,</text>
-    <text x="704" y="324" font-size="9.5" fill="#8A919D">so content never drifts between them.</text>
-  </g>
+  <text x="718" y="584" font-size="9.5" fill="#8A919D">All three read the same display list,</text>
+  <text x="718" y="597" font-size="9.5" fill="#8A919D">so a preview cannot misrepresent.</text>
 
   <!-- ============ note ============ -->
-  <rect x="24" y="606" width="932" height="70" rx="12" fill="#FDF1EF" stroke="#EBC7C0" stroke-width="1"/>
-  <text x="46" y="630" font-size="11.5" font-weight="600" fill="#8E2C1C">Why two lanes exist</text>
-  <text x="46" y="650" font-size="10.5" fill="#8E5449">
-    Office.js has no slide-import API — insertSlides / importSlides do not exist in the stable or preview
-    API sets. slides.add() only creates a blank slide from a master layout,
+  <rect x="24" y="638" width="932" height="48" rx="10" fill="#FDF1EF" stroke="#EBC7C0" stroke-width="1"/>
+  <text x="46" y="656" font-size="10.5" font-weight="600" fill="#8E2C1C">Why lanes B and C exist</text>
+  <text x="46" y="671" font-size="9.8" fill="#8E5449">
+    Office.js has no slide-import API — insertSlides / importSlides exist in neither the stable nor the preview set.
   </text>
-  <text x="46" y="666" font-size="10.5" fill="#8E5449">
-    so a compiled .pptx cannot be merged into the open deck. Lane B therefore outputs a file, and lane A
-    redraws the same design natively.
+  <text x="46" y="683" font-size="9.8" fill="#8E5449">
+    So a written .pptx cannot be merged into the open deck; lane A redraws the same design natively instead.
   </text>
 </svg>

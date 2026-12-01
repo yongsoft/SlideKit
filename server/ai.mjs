@@ -9,7 +9,22 @@
  */
 import { config, llmConfigured } from './config.mjs';
 
-export const PAGE_KINDS = ['cover', 'section', 'bullets', 'paragraphs', 'quote', 'ending'];
+export const PAGE_KINDS = [
+  'cover',
+  'section',
+  'bullets',
+  'paragraphs',
+  'quote',
+  'ending',
+  // The visual kinds. A deck made only of bullet pages is the thing users
+  // describe as "no design", so the model is pushed towards these.
+  'stats',
+  'cards',
+  'chart',
+  'table',
+  'compare',
+  'timeline',
+];
 
 const SYSTEM_PROMPT = `You are a senior presentation designer. Turn the user's request into a slide page specification.
 
@@ -20,21 +35,45 @@ Output JSON only — no explanation, no markdown code fences. Shape:
 }
 
 A page object must be exactly one of these:
+
+TEXT PAGES
 {"kind":"cover","title":"Main title","subtitle":"Subtitle"}
-{"kind":"section","title":"Section name","index":1}
+{"kind":"ending","title":"Thank you","subtitle":"Questions welcome"}
+{"kind":"section","title":"Section name","index":1,"subtitle":"Optional one-line scope"}
 {"kind":"bullets","title":"Slide title","bullets":[{"text":"point","level":1}]}
 {"kind":"paragraphs","title":"Slide title","paragraphs":["A full sentence."]}
 {"kind":"quote","title":"Attribution","text":"A key takeaway"}
-{"kind":"ending","title":"Thank you"}
+
+VISUAL PAGES — prefer these over bullets wherever the content allows
+{"kind":"stats","title":"Slide title","stats":[{"value":"1.2亿","label":"Annual revenue","note":"optional"}],"takeaway":"one sentence"}
+  Use for 2-4 headline numbers. value is short (<= 8 characters), label <= 24 chars.
+{"kind":"cards","title":"Slide title","cards":[{"title":"Card title","body":"One sentence."}]}
+  Use for 2-6 parallel ideas. This is the default replacement for a bullet list.
+{"kind":"chart","title":"Slide title","chartType":"column","data":{"labels":["Q1","Q2"],"series":[{"name":"Revenue","values":[22,26]}]},"takeaway":"one sentence"}
+  chartType is "column" or "bar" only. 3-8 labels. 1-2 series. Values are numbers.
+{"kind":"table","title":"Slide title","columns":["Quarter","Revenue","YoY"],"rows":[["Q1","22","+12%"]],"note":"optional source line"}
+  2-5 columns, 2-6 rows, 4 columns max. Cells are short strings.
+{"kind":"compare","title":"Slide title","left":{"title":"Option A","points":["..."]},"right":{"title":"Option B","points":["..."]}}
+  Use for trade-offs, before/after, pros/cons. 2-5 points per side.
+{"kind":"timeline","title":"Slide title","steps":[{"title":"Q1 Foundations","body":"One sentence."}]}
+  Use for roadmaps and phased plans. 3-5 steps, in order.
 
 Hard rules:
-1. The first page must be a cover, the last must be an ending.
-2. At most 6 bullets per page. level is 1 or 2 only. A level-2 bullet must directly follow a level-1 bullet.
-3. Keep each bullet under 20 words. Long prose belongs in a paragraphs page, not a bullet.
-4. Keep slide titles under 12 words.
-5. Aim for 5 to 15 pages with balanced information density.
-6. Be specific and substantive. Never emit placeholder text like "Point one" or "Content two".
-7. Write all content in the same language the user writes in. If the user writes in Chinese, write Chinese content.`;
+1. The first page is a cover and the last is an ending. Both are required.
+2. Vary the page kinds. A deck of nothing but "bullets" is a failed deck: use
+   stats for headline numbers, cards for parallel ideas, chart when you have
+   data, table for detail, compare for trade-offs, timeline for plans.
+3. At most 6 bullets per page, level 1 or 2 only, and a level-2 bullet must
+   directly follow a level-1 bullet. Prefer cards over bullets past 3 points.
+4. Keep each bullet under 20 words. Long prose goes in a paragraphs page.
+5. Keep slide titles under 12 words. Do not end a title with a period.
+6. Aim for 6 to 14 pages with balanced information density.
+7. Be specific and substantive. Never emit placeholder text like "Point one".
+8. Chart and table values must be plausible numbers consistent with the request.
+   Never invent precise statistics the user did not provide; if you must
+   illustrate, use clearly generic labels.
+9. Write all content in the same language the user writes in. If the user writes
+   in Chinese, write Chinese content.`;
 
 function userContent(messages) {
   return messages
@@ -167,7 +206,100 @@ export function validateSpec(raw) {
     }
 
     if (kind === 'ending') {
-      pages.push({ kind, title: clampText(p.title, 30) || 'Thank you' });
+      pages.push({ kind, title: clampText(p.title, 30) || 'Thank you', subtitle: clampText(p.subtitle, 60) });
+      continue;
+    }
+
+    if (kind === 'stats') {
+      const stats = (Array.isArray(p.stats) ? p.stats : [])
+        .map((x) => ({
+          value: clampText(x?.value, 12),
+          label: clampText(x?.label, 40),
+          note: clampText(x?.note, 40),
+        }))
+        // A number without a label is unreadable, and a label without a number
+        // is not a stat; both have to be present.
+        .filter((x) => x.value && x.label)
+        .slice(0, 4);
+      if (stats.length < 2) continue;
+      pages.push({ kind, title: clampText(p.title, 40), stats, takeaway: clampText(p.takeaway, 160) });
+      continue;
+    }
+
+    if (kind === 'cards') {
+      const cards = (Array.isArray(p.cards) ? p.cards : [])
+        .map((x) => ({ title: clampText(x?.title, 40), body: clampText(x?.body, 160) }))
+        .filter((x) => x.title)
+        .slice(0, 6);
+      if (cards.length < 2) continue;
+      pages.push({ kind, title: clampText(p.title, 40), cards });
+      continue;
+    }
+
+    if (kind === 'chart') {
+      const labels = (Array.isArray(p.data?.labels) ? p.data.labels : [])
+        .map((l) => clampText(l, 24))
+        .filter(Boolean)
+        .slice(0, 8);
+      const series = (Array.isArray(p.data?.series) ? p.data.series : [])
+        .map((x) => ({
+          name: clampText(x?.name, 40),
+          // Chart labels without a matching value are dropped, not zero-filled:
+          // a silent zero reads as real data.
+          values: (Array.isArray(x?.values) ? x.values : [])
+            .map((v) => (Number.isFinite(Number(v)) ? Number(v) : null))
+            .slice(0, labels.length),
+        }))
+        .filter((x) => x.values.some((v) => v !== null))
+        .slice(0, 2);
+
+      const clean = series.map((x) => ({ name: x.name, values: x.values.map((v) => v ?? 0) }));
+      if (labels.length < 2 || !clean.length) continue;
+      if (new Set(labels).size !== labels.length) continue;
+
+      pages.push({
+        kind,
+        title: clampText(p.title, 40),
+        // Only the two orientations every renderer can draw faithfully survive.
+        chartType: String(p.chartType || '').toLowerCase() === 'bar' ? 'bar' : 'column',
+        data: { labels, series: clean },
+        takeaway: clampText(p.takeaway, 160),
+      });
+      continue;
+    }
+
+    if (kind === 'table') {
+      const columns = (Array.isArray(p.columns) ? p.columns : []).map((c) => clampText(c, 30)).filter(Boolean).slice(0, 5);
+      const rows = (Array.isArray(p.rows) ? p.rows : [])
+        .filter(Array.isArray)
+        .map((r) => r.map((c) => clampText(c, 60)).slice(0, columns.length))
+        .filter((r) => r.length === columns.length)
+        .slice(0, 6);
+      if (columns.length < 2 || !rows.length) continue;
+      pages.push({ kind, title: clampText(p.title, 40), columns, rows, note: clampText(p.note, 120) });
+      continue;
+    }
+
+    if (kind === 'compare') {
+      const side = (x) => ({
+        title: clampText(x?.title, 30),
+        points: (Array.isArray(x?.points) ? x.points : []).map((t) => clampText(t, 100)).filter(Boolean).slice(0, 5),
+      });
+      const left = side(p.left);
+      const right = side(p.right);
+      if (!left.points.length || !right.points.length) continue;
+      pages.push({ kind, title: clampText(p.title, 40), left, right });
+      continue;
+    }
+
+    if (kind === 'timeline') {
+      const steps = (Array.isArray(p.steps) ? p.steps : [])
+        .map((x) => ({ title: clampText(x?.title, 40), body: clampText(x?.body, 120) }))
+        .filter((x) => x.title)
+        .slice(0, 5);
+      if (steps.length < 2) continue;
+      pages.push({ kind, title: clampText(p.title, 40), steps });
+      continue;
     }
   }
 

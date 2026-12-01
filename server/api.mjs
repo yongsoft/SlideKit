@@ -6,26 +6,32 @@
  * content. Mounting /api here avoids that and makes CORS unnecessary.
  *
  * Routes
- *   GET  /api/health          capability report
+ *   GET  /api/health          engine + LLM capability report
+ *   GET  /api/capabilities    which writer is live and what it can do
  *   POST /api/generate        conversation -> page specs (LLM)
- *   POST /api/compile         page specs -> .pptx (ppt-master)
- *   GET  /api/download?f=     serve a compiled deck
- *   GET  /api/decks           recently compiled decks
+ *   POST /api/quality         page specs -> deterministic report (no rendering)
+ *   POST /api/plan            two-stage planning (LLM)
+ *   POST /api/compile         page specs -> .pptx
+ *   GET  /api/download?f=     serve a built deck
+ *   GET  /api/decks           recently built decks
  *   GET  /api/logs            recent backend log entries
  *   GET  /api/logs/files      log files on disk
+ *
+ * The display list is computed once per request and shared by the writer and
+ * the checker, so a quality report always describes the deck that was built.
  */
 import { createReadStream, existsSync } from 'node:fs';
 import { join, basename } from 'node:path';
 
 import { config, llmConfigured } from './config.mjs';
 import { generateSpec, validateSpec } from './ai.mjs';
-import { compileSvgsToPptx, pptMasterStatus, listCompiled } from './pptmaster.mjs';
 import { requestScope, recentEntries, readDay, logFiles } from './log.mjs';
-import { checkQuality, capabilityStatus, scaffoldAnimations } from './pptCapabilities.mjs';
 import { planStage1, planStage2 } from './planner.mjs';
+import { renderDeck, engineStatus } from './render.mjs';
+import { checkDeck } from './quality.mjs';
+import { listCompiled } from './store.mjs';
 import { getTemplate } from '../src/templates.js';
 import { buildPageOps } from '../src/features/paint.js';
-import { opsToSvg } from '../src/core/opsToSvg.js';
 
 const MAX_BODY = 1024 * 512;
 
@@ -67,10 +73,18 @@ function readBody(req) {
   });
 }
 
-/** Renders a spec into SVG strings using the same layout code as the add-in. */
-export function specToSvgs(pages, templateId, size = { width: 960, height: 540 }) {
+/**
+ * Computes one display list per page with the same layout code the add-in uses.
+ *
+ * Both the writer and the quality checker consume this, which is what makes
+ * "checked" and "exported" the same thing rather than two passes that could
+ * diverge.
+ *
+ * @returns {{opsList:Array<Array<object>>, tpl:object}}
+ */
+export function specToDisplays(pages, templateId, size = { width: 960, height: 540 }) {
   const tpl = getTemplate(templateId);
-  return pages.map((page) => opsToSvg(buildPageOps(page, tpl, size), size));
+  return { opsList: pages.map((page) => buildPageOps(page, tpl, size)), tpl };
 }
 
 export async function handleApi(req, res, url) {
@@ -78,10 +92,9 @@ export async function handleApi(req, res, url) {
 
   try {
     if (path === '/api/health' && req.method === 'GET') {
-      const pm = pptMasterStatus();
       return sendJson(res, 200, {
         ok: true,
-        pptMaster: pm,
+        engine: engineStatus(),
         llm: {
           configured: llmConfigured(),
           model: llmConfigured() ? config.aiModel : null,
@@ -90,7 +103,6 @@ export async function handleApi(req, res, url) {
         envFile: config.envFile,
         outDir: config.outDir,
         logDir: config.logDir,
-        capabilities: capabilityStatus(),
       });
     }
 
@@ -142,17 +154,37 @@ export async function handleApi(req, res, url) {
         canvas: `${size.width}x${size.height}`,
       });
 
-      const svgs = specToSvgs(normalised.pages, body.templateId, size);
-      const result = await compileSvgsToPptx(
-        svgs.map((svg, i) => ({ name: `${i + 1}.svg`, svg })),
-        { name: normalised.title, templateId: body.templateId, rid: rlog.rid },
-      );
+      const { opsList } = specToDisplays(normalised.pages, body.templateId, size);
+
+      // Export is an explicit action, so a quality finding is reported rather
+      // than enforced — but the caller gets the verdict instead of finding out
+      // from a cut-off slide.
+      const quality = checkDeck(opsList.map((ops, i) => ({ page: `p${i + 1}`, ops, size })));
+
+      const result = await renderDeck({
+        pages: normalised.pages,
+        opsList,
+        size,
+        title: normalised.title,
+        templateId: body.templateId,
+        rid: rlog.rid,
+      });
+
+      rlog.info('deck built', {
+        engine: result.engine,
+        slides: result.slides,
+        bytes: result.bytes,
+        ms: result.ms ?? null,
+        msPerPage: result.ms ? Math.round(result.ms / Math.max(1, result.slides)) : null,
+        sections: result.sections ?? null,
+        theme: result.theme ?? null,
+      });
 
       return sendJson(res, 200, {
         ok: true,
         rid: rlog.rid,
         ...result,
-        url: `/api/download?f=${encodeURIComponent(result.filename)}`,
+        quality: { ok: quality.ok, counts: quality.counts },
         title: normalised.title,
       });
     }
@@ -197,10 +229,10 @@ export async function handleApi(req, res, url) {
       return sendJson(res, 200, { ok: true, dir: config.logDir, files: logFiles() });
     }
 
-    /* --- ppt-master capability endpoints ------------------------------ */
+    /* --- engine + quality ---------------------------------------------- */
 
     if (path === '/api/capabilities' && req.method === 'GET') {
-      return sendJson(res, 200, { ok: true, ...capabilityStatus() });
+      return sendJson(res, 200, { ok: true, ...engineStatus() });
     }
 
     if (path === '/api/quality' && req.method === 'POST') {
@@ -211,34 +243,29 @@ export async function handleApi(req, res, url) {
 
       const normalised = validateSpec({ title: spec.title || 'slides', pages: spec.pages || spec });
       const size = body.size || { width: 960, height: 540 };
-      const svgs = specToSvgs(normalised.pages, body.templateId, size);
+      const { opsList } = specToDisplays(normalised.pages, body.templateId, size);
 
       rlog.info('quality requested', {
         pages: normalised.pages.length,
         template: body.templateId || null,
-        stage: body.stage || 'final',
       });
 
-      const report = await checkQuality(
-        svgs.map((svg, i) => ({ name: `${i + 1}.svg`, svg })),
-        { stage: body.stage, templateId: body.templateId, size },
+      // Arithmetic over the display list: no rendering, no subprocess, no
+      // guessing from a thumbnail.
+      const report = checkDeck(
+        opsList.map((ops, i) => ({ page: `p${i + 1}`, ops, size })),
       );
 
-      return sendJson(res, 200, { ok: true, rid: rlog.rid, ...report });
-    }
+      rlog.info('quality finished', {
+        ok: report.ok,
+        blocking: report.counts.blocking,
+        warnings: report.counts.warnings,
+        advisories: report.counts.advisories,
+      });
 
-    if (path === '/api/animations' && req.method === 'POST') {
-      const rlog = requestScope('animations');
-      const body = await readBody(req);
-      const spec = body.pages ? body : body.spec;
-      if (!spec) return sendJson(res, 400, { error: 'No page content provided' });
-
-      const normalised = validateSpec({ title: spec.title || 'slides', pages: spec.pages || spec });
-      const size = body.size || { width: 960, height: 540 };
-      const svgs = specToSvgs(normalised.pages, body.templateId, size);
-      const result = await scaffoldAnimations(svgs);
-      rlog.info('animations scaffolded', { groups: result.groups, pages: svgs.length });
-      return sendJson(res, 200, { ok: true, rid: rlog.rid, ...result });
+      // `ok` is the quality verdict, not the request status: the task pane keys off
+      // it to colour the result pill. The request itself succeeded either way.
+      return sendJson(res, 200, { ...report, rid: rlog.rid });
     }
 
     if (path === '/api/plan' && req.method === 'POST') {

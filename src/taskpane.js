@@ -18,6 +18,12 @@ const KIND_LABEL = {
   section: 'Section',
   bullets: 'Bullets',
   paragraphs: 'Text',
+  stats: 'Stats',
+  cards: 'Cards',
+  chart: 'Chart',
+  table: 'Table',
+  compare: 'Compare',
+  timeline: 'Timeline',
   quote: 'Quote',
   ending: 'Closing',
 };
@@ -255,6 +261,7 @@ function renderGallery() {
       buildPageOps(SAMPLE_BULLETS, tpl, PREVIEW_SIZE),
       PREVIEW_SIZE,
       (CARD_W * DPR) / PREVIEW_SIZE.width,
+      canvasTheme(tpl),
     );
 
     const label = document.createElement('div');
@@ -269,6 +276,16 @@ function renderGallery() {
     });
     grid.appendChild(card);
   }
+}
+
+/** Colours handed to the fallback expanders so charts and tables match the template. */
+function canvasTheme(tpl) {
+  return {
+    accent: tpl.palette.accent,
+    body: tpl.palette.title,
+    border: tpl.palette.surface,
+    stripe: tpl.palette.surface,
+  };
 }
 
 /** Large preview of the selected template's cover, plus its name and description. */
@@ -294,6 +311,7 @@ function renderPreview() {
     buildPageOps(SAMPLE_COVER, tpl, PREVIEW_SIZE),
     PREVIEW_SIZE,
     (cssWidth * dpr) / PREVIEW_SIZE.width,
+    canvasTheme(tpl),
   );
 }
 
@@ -402,7 +420,7 @@ async function loadHealth() {
     return;
   }
 
-  const { llm, pptMaster } = chat.health;
+  const { llm } = chat.health;
   if (!llm.configured) {
     showChatStatus(
       'No model configured, so AI chat is unavailable. Add AI_API_KEY to server/.env and restart the backend. The Template tab works without it.',
@@ -412,8 +430,11 @@ async function loadHealth() {
     return;
   }
 
+  // Export is in-process now, so it is available whenever the backend answers.
+  // Reading this from /api/health keeps the label honest if that ever changes.
+  const writer = chat.health.engine?.engines?.[chat.health.engine.active];
   showChatStatus(
-    `Model ${llm.model} · ${pptMaster.available ? '.pptx export ready' : '.pptx export unavailable (ppt-master not found)'}`,
+    `Model ${llm.model} · .pptx export ${writer?.available ? 'ready' : 'unavailable'}`,
     'info',
   );
 }
@@ -453,7 +474,13 @@ function renderChatPages() {
     canvas.width = Math.round(THUMB_W * DPR);
     canvas.height = Math.round(THUMB_W * (9 / 16) * DPR);
     const ctx = canvas.getContext('2d');
-    drawOpsToCanvas(ctx, buildPageOps(page, tpl, PREVIEW_SIZE), PREVIEW_SIZE, (THUMB_W * DPR) / PREVIEW_SIZE.width);
+    drawOpsToCanvas(
+      ctx,
+      buildPageOps(page, tpl, PREVIEW_SIZE),
+      PREVIEW_SIZE,
+      (THUMB_W * DPR) / PREVIEW_SIZE.width,
+      canvasTheme(tpl),
+    );
 
     const meta = document.createElement('div');
     meta.className = 'page-meta';
@@ -490,7 +517,7 @@ function syncPickState() {
   sel.indeterminate = !all && !none;
   $('#chat-select-label').textContent = all ? 'Select all' : none ? 'Select none' : 'Partial';
 
-  const canExport = Boolean(chat.health && chat.health.pptMaster.available);
+  const canExport = Boolean(chat.health?.engine?.engines?.[chat.health.engine.active]?.available);
   $('#btn-chat-export').disabled = !canExport || picked === 0;
   $('#chat-export-hint').textContent = canExport
     ? 'Exports the selected pages as a standalone .pptx with native, editable shapes.'
